@@ -969,7 +969,7 @@ MapGen.Grammar.Sprites = {
     AddFixedEnemies: function(pContext, pTargets, pObjectivePlan, pOut) {
         var self = this;
         var roles = [
-            { role: "enemy_turrets", composition: "enemies", fallbackType: 84, fallbackName: "Turret_Missile_Enemy", kind: "enemy_turret", pair: "objective_doors_to_enemy_turrets", max: 12 },
+            { role: "enemy_turrets", composition: "enemies", fallbackType: 84, fallbackName: "Turret_TerrainImpactMissile_Enemy", kind: "enemy_turret", pair: "objective_doors_to_enemy_turrets", max: 12 },
             { role: "enemy_vehicles", composition: "vehicles", fallbackType: 80, fallbackName: "VehicleNoGun_Enemy", kind: "enemy_vehicle", pair: "objective_doors_to_mobile_enemies", max: 4 },
             { role: "enemy_helicopters", composition: "enemies", fallbackType: 40, fallbackName: "Helicopter_Grenade_Enemy", kind: "enemy_helicopter", pair: "objective_doors_to_mobile_enemies", max: 3 }
         ];
@@ -1209,7 +1209,7 @@ MapGen.Grammar.Sprites = {
                 return self.OffsetPoint(pContext, anchor, 2, 2, 1);
             },
             sprite: function() {
-                return self.PickSpriteType(pContext, null, "human_turrets", 78, "Turret_Cannon_Human", true);
+                return self.PickSpriteType(pContext, null, "human_turrets", 78, "Turret_TerrainImpactMissile_Human", true);
             },
             also: function(placement) { pOut.support.push(placement); }
         });

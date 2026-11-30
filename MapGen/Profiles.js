@@ -971,7 +971,7 @@ MapGen.Profiles = (function() {
     var campaignSpriteVariants = {
         enemy_turrets: { "Turret_HomingMissile_Enemy(105)": 2 },
         enemy_helicopters: { "Helicopter_Missile_Enemy(43)": 1, "Helicopter_Homing_Enemy(44)": 1 },
-        human_turrets: { "Turret_Cannon_Human(78)": 1, "Turret_Missile_Human(79)": 1 },
+        human_turrets: { "Turret_TerrainImpactMissile_Human(78)": 1, "Turret_StandardMissile_Human(79)": 1 },
         human_helicopters: { "Helicopter_Grenade_Human(49)": 2,
             "Helicopter_Missile_Human(51)": 1, "Helicopter_Homing_Human(52)": 1 }
     };

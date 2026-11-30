@@ -46,8 +46,8 @@ MapGen.Integration = MapGen.Integration || {};
         return this.SpriteTypeGroupCount([
             "Enemy", "Enemy_Rocket", "Enemy_Leader",
             "Tank_Enemy", "VehicleNoGun_Enemy", "VehicleGun_Enemy",
-            "Vehicle_Unk_Enemy", "Turret_Missile_Enemy",
-            "Turret_Missile2_Enemy", "Turret_HomingMissile_Enemy",
+            "Vehicle_Unk_Enemy", "Turret_TerrainImpactMissile_Enemy",
+            "Turret_StandardMissile_Enemy", "Turret_HomingMissile_Enemy",
             "Helicopter_Grenade_Enemy", "Helicopter_Grenade2_Enemy",
             "Helicopter_Missile_Enemy", "Helicopter_Homing_Enemy",
             "Helicopter_Homing_Enemy_Called"
@@ -968,10 +968,10 @@ MapGen.Integration = MapGen.Integration || {};
             return;
 
         var turretTypes = [
-            SpriteTypes.Turret_Cannon_Human,
-            SpriteTypes.Turret_Missile_Human,
-            SpriteTypes.Turret_Missile_Enemy,
-            SpriteTypes.Turret_Missile2_Enemy,
+            SpriteTypes.Turret_TerrainImpactMissile_Human,
+            SpriteTypes.Turret_StandardMissile_Human,
+            SpriteTypes.Turret_TerrainImpactMissile_Enemy,
+            SpriteTypes.Turret_StandardMissile_Enemy,
             SpriteTypes.Turret_HomingMissile_Enemy
         ];
         var checked = 0;

@@ -80,15 +80,15 @@ var SpriteTypes = {
     Door_Civilian_Fast: 75,
     Door_Civilian_Spear: 76,
     Cannon: 77,
-    Turret_Cannon_Human: 78,
-    Turret_Missile_Human: 79,
+    Turret_TerrainImpactMissile_Human: 78,
+    Turret_StandardMissile_Human: 79,
 
     VehicleNoGun_Enemy: 80,
     VehicleGun_Enemy: 81,
     Vehicle_Unk_Enemy: 82,
     Civilian_Invisible: 83,
-    Turret_Missile_Enemy: 84,
-    Turret_Missile2_Enemy: 85,
+    Turret_TerrainImpactMissile_Enemy: 84,
+    Turret_StandardMissile_Enemy: 85,
     Vehicle_Sinking_1: 86,
     Vehicle_Sinking_2: 87,
     BunkerDoor_HeavyExplosionOnly: 88,
@@ -120,8 +120,8 @@ var SpriteTypes = {
     // Cannon Fodder 2
     UFO_Callpad: 111,
 
-    Turret_Cannon_Invulnerable: 112,
-    Turret_Missile_Invulnerable: 113,
+    Turret_TerrainImpactMissile_Invulnerable: 112,
+    Turret_StandardMissile_Invulnerable: 113,
     Looping_Vehicle_Left: 114,
     Looping_Vehicle_Right: 115,
 
