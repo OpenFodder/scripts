@@ -23,7 +23,8 @@ MapGen.Layout = MapGen.Layout || {};
     };
     R.BlocksCover = function(c, x, y) { return !!(R.At(c, x, y) & (R.CLEAR | R.BUFFER)); };
     R.IsHardTerrain = function(c, x, y) {
-        if(MapGen.Layers.Get(c.Layers.owner, x, y, 0) === MapGen.Layers.Owner.CLIFF)
+        if(MapGen.Layers.Get(c.Layers.owner, x, y, 0) === MapGen.Layers.Owner.CLIFF ||
+            MapGen.Layers.Get(c.Layers.roomWall, x, y, 0))
             return true;
         var m = c.IntentMap, E = MapGen.Intent, i = y * c.Width + x;
         return !!(m && (m.owner[i] === E.Owner.CLIFF ||
@@ -31,6 +32,9 @@ MapGen.Layout = MapGen.Layout || {};
     };
     R.PreservesWater = function(c, x, y, flags) {
         if(MapGen.Repair.IsBridgeWaterApproach(c, x, y))
+            return true;
+        if(!(flags & (R.DRY | R.FLOOR | R.DETAIL)) &&
+            MapGen.Layers.Get(c.Layers.riverChannel, x, y, 0))
             return true;
         if(!(flags & R.ROUTE))
             return false;

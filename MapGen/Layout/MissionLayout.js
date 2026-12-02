@@ -72,10 +72,12 @@ MapGen.Layout.MissionLayout = {
         if(c.Profile.VisualComposition) {
             var plan = c.MissionLayout, compound = kind === "compound";
             plan.version = 2;
-            // Every building keeps this footprint-to-footprint gap, including
-            // buildings in a shared compound. A camp label cannot shrink it.
+            // Keep the wider footprint gap between districts. Ice lots in
+            // the same planned camp can form a tighter group around a lane.
             plan.minSpacing = Math.max(12, Math.min(20, Math.round(side * 0.20)));
             plan.preferredSpacing = Math.max(plan.minSpacing + 4, Math.min(30, side * 0.32));
+            if(c.Profile.IceDistrictSettlements)
+                plan.campSpacing = 5;
             plan.minSpanTiles = compound ? Math.max(10, side * 0.25) : Math.max(12, span * 0.60);
         }
         return c.MissionLayout;

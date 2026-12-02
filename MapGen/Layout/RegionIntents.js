@@ -6,6 +6,17 @@ MapGen.Layout = MapGen.Layout || {};
 MapGen.Layout.RegionIntents = {
     Prepare: function(c, terrainRegions) {
         if(!c.Profile.RegionalComposition || MapGen.Context.IsMultiplayer(c)) return;
+        var beachChannel = c.Profile.Name === "grammar_beach" && MapGen.Grammar.UsesRegionalBeachChannel(c);
+        var beachDivide = beachChannel ? MapGen.Grammar.RegionalBeachChannelCenter(c) : null;
+        if(!terrainRegions && beachChannel) {
+            var coastReserve = Math.ceil(c.Height * 0.18);
+            var northEnd = beachDivide - coastReserve;
+            var southStart = beachDivide + coastReserve;
+            terrainRegions = [
+                {x:2, y:2, w:c.Width - 4, h:northEnd - 2},
+                {x:2, y:southStart, w:c.Width - 4, h:c.Height - southStart - 2}
+            ];
+        }
         var random = MapGen.Random.CreateSeeded(MapGen.Random.HashTile(c.Seed, 7, 13, 19201));
         var topology = ["branching", "circuit", "hub"][random.Int(0, 2)];
         var mission = MapGen.Layout.MissionLayout.Kind(c);
@@ -26,9 +37,9 @@ MapGen.Layout.RegionIntents = {
         // rather than inheriting a complete rectangular tiling every time.
         var scattered = !terrainRegions && c.Profile.CompositionVariant !== "forest_labyrinth" &&
             MapGen.Random.HashTile(c.Seed, 17, 29, 19207) % 2 === 0;
-        // Full-edge beaches need their local coast reservation before sites.
-        if(!terrainRegions && c.Profile.Name === "grammar_beach" &&
-            MapGen.Grammar.RegionalBeachCoastDimensions(c).form !== 0) scattered = true;
+        // Reserve both open-edged shelves and corner beaches before siting
+        // districts. Otherwise a late anchor can flatten most of the coast.
+        if(!terrainRegions && c.Profile.Name === "grammar_beach") scattered = true;
         if(scattered) regions = this.ScatterRegions(c, random, count);
         while(regions.length < count) {
             var choice = -1, largest = 0;
@@ -57,6 +68,8 @@ MapGen.Layout.RegionIntents = {
         }
         if(topology === "hub" && regions.length < 4) topology = "branching";
         var graph = this.Connect(regions, random, topology), spine = graph.spine;
+        if(beachChannel)
+            spine = this.AcrossBeachChannel(regions, graph, beachDivide);
         if(random.Chance(0.5)) spine.reverse();
         regions[spine[0]].kind = "arrival";
         regions[spine[0]].cover = 0.18;
@@ -127,6 +140,41 @@ MapGen.Layout.RegionIntents = {
         c.RegionalPlan.buildingRegions = buildingRegions;
     },
 
+    AcrossBeachChannel: function(regions, graph, divide) {
+        var links = graph.links, best = graph.spine, bestDistance = -1;
+        for(var i = 0; i < regions.length; ++i) {
+            if(regions[i].point.y >= divide)
+                continue;
+            var previous = [], queue = [i];
+            previous[i] = -1;
+            for(var j = 0; j < queue.length; ++j) {
+                var at = queue[j];
+                for(var k = 0; k < links.length; ++k) {
+                    var next = links[k].a === at ? links[k].b : links[k].b === at ? links[k].a : -1;
+                    if(next >= 0 && previous[next] === undefined) {
+                        previous[next] = at;
+                        queue.push(next);
+                    }
+                }
+                var end = regions[at].point;
+                if(end.y < divide)
+                    continue;
+                var dx = end.x - regions[i].point.x, dy = end.y - regions[i].point.y;
+                var distance = dx * dx + dy * dy;
+                if(distance <= bestDistance)
+                    continue;
+                var path = [];
+                for(var n = at; n >= 0; n = previous[n])
+                    path.unshift(n);
+                if(path.length >= 3) {
+                    best = path;
+                    bestDistance = distance;
+                }
+            }
+        }
+        return best;
+    },
+
     ScatterRegions: function(c, random, count) {
         var regions = [], W = c.Width, H = c.Height;
         // Snow canopies and coastal aprons need more edge room. Compact
@@ -136,10 +184,13 @@ MapGen.Layout.RegionIntents = {
         var marginY = Math.max(H < 38 ? 8 : minimumMargin, Math.min(16, Math.round(H * 0.14)));
         var focusX = random.Float(0.38, 0.62), focusY = random.Float(0.38, 0.62);
         var spanX = random.Float(0.60, 0.95), spanY = random.Float(0.60, 0.95);
-        var coast = null, coastFamily = "";
+        var coast = null, coastStart = 0, coastLength = 0, eastCoast = false;
         if(c.Profile.Name === "grammar_beach") {
-            coast = MapGen.Grammar.RegionalBeachCoastDimensions(c);
-            coastFamily = MapGen.Grammar.GrammarBeachFamily(c);
+            var grammar = MapGen.Grammar;
+            eastCoast = grammar.GrammarBeachFamily(c) === "mapm5_top_bank";
+            coast = grammar.RegionalBeachCoastDimensions(c);
+            coastLength = eastCoast ? H : W;
+            coastStart = grammar.RegionalBeachCoastStart(c, coast, coastLength);
         }
         for(var i = 0; i < count; ++i) {
             var best = null, bestDistance = -1;
@@ -150,13 +201,16 @@ MapGen.Layout.RegionIntents = {
                     H * (focusY + random.Float(-0.5, 0.5) * spanY))))};
                 // Reserve the local coastal depth, not a rectangular strip.
                 // Settlements may occupy wide inland shelves beside the bay.
-                if(coast && coast.form !== 0) {
-                    if(coastFamily === "mapm5_top_bank")
-                        point.x = Math.max(marginX, Math.min(point.x, Math.floor(W *
-                            (1 - MapGen.Grammar.RegionalBeachDepthFraction(coast, point.y / (H - 1))) - 10)));
-                    else if(coastFamily === "mapm8_corner_cove")
-                        point.y = Math.max(marginY, Math.min(point.y, Math.floor(H *
-                            (1 - MapGen.Grammar.RegionalBeachDepthFraction(coast, point.x / (W - 1))) - 10)));
+                if(coast) {
+                    var axis = (eastCoast ? point.y : point.x) + 4;
+                    if(axis >= coastStart) {
+                        var progress = (axis - coastStart) / Math.max(1, coastLength - coastStart - 1);
+                        var inland = 1 - grammar.RegionalBeachDepthFraction(coast, progress);
+                        if(eastCoast)
+                            point.x = Math.max(marginX, Math.min(point.x, Math.floor(W * inland) - 10));
+                        else
+                            point.y = Math.max(marginY, Math.min(point.y, Math.floor(H * inland) - 10));
+                    }
                 }
                 var distance = Infinity;
                 for(var p = 0; p < regions.length; ++p) {

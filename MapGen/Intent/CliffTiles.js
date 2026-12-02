@@ -255,9 +255,33 @@ MapGen.Intent = MapGen.Intent || {};
             if(!stripKeys.length) { return 0; }
         }
 
-        var seed = pContext.Seed | 0;
-        var SALT_BODY = 7001;
         var stampHeight = cliff.StampHeight || 4;
+        // Explicit bands own separate columns and stairs. Combining their
+        // top/bottom extents would render only the first face in each column.
+        var bands = (im.regions || []).filter(function(region) {
+            return region.kind === "cliff" && !!region.stairOrigin;
+        });
+        if(bands.length) {
+            var firstRecord = pContext.Cliffs ? pContext.Cliffs.length : 0;
+            var total = 0;
+            for(var bandIndex = 0; bandIndex < bands.length; ++bandIndex) {
+                var band = bands[bandIndex], cells = {};
+                for(var col = 0; col < band.columns.length; ++col) {
+                    var pos = band.columns[col];
+                    cells[pos.x] = {minY:pos.topY,maxY:pos.topY + stampHeight - 1};
+                }
+                var painted = paintCliffBand(pContext, cliff, stripKeys, band, cells, band.stairOrigin);
+                if(!painted) {
+                    if(pContext.Cliffs) pContext.Cliffs.length = firstRecord;
+                    if(!pContext.IntentCliffSynthesis || !pContext.IntentCliffSynthesis.error)
+                        pContext.IntentCliffSynthesis = {error:"empty_regional_cliff_band:" + bandIndex};
+                    return 0;
+                }
+                total += painted;
+            }
+            pContext.IntentCliffSynthesis.bands = bands.length;
+            return total;
+        }
         var geometry = horizontalRegionGeometry(im, stampHeight);
         // Collect cliff cells per column. For each column, find the
         // top-most cliff cell (topY) and bottom-most (bottomY). v1 strips
@@ -319,7 +343,13 @@ MapGen.Intent = MapGen.Intent || {};
 
         var stairOrigin = crossingStairOrigin(
             im, geometry, cliff, columnCells);
+        return paintCliffBand(pContext, cliff, stripKeys, geometry, columnCells, stairOrigin);
+    };
 
+    function paintCliffBand(pContext, cliff, stripKeys, geometry, columnCells, stairOrigin) {
+        var W = pContext.IntentMap.width, H = pContext.IntentMap.height;
+        var schemaV2 = cliff.SchemaVersion === 2;
+        var stampHeight = cliff.StampHeight || 4, seed = pContext.Seed | 0, SALT_BODY = 7001;
         // Walk columns in order; build triplets per column. Skip columns
         // whose cliff segment is shorter than StampHeight rows (e.g. the
         // crossing punch ate too many rows of this column — paint nothing
@@ -576,6 +606,6 @@ MapGen.Intent = MapGen.Intent || {};
         }
 
         return record.triplets.length;
-    };
+    }
 
 })(MapGen.Intent);

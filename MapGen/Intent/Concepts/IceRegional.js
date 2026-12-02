@@ -6,16 +6,143 @@ MapGen.Intent = MapGen.Intent || {};
 (function(I) {
     var T = I.Terrain, M = I.Movement, C = I.Claim, O = I.Owner;
 
+    function offshoreIsland(c, map, water, basin) {
+        var W = c.Width, H = c.Height, edge = basin.edge;
+        var hash = MapGen.Random.HashTile(c.Seed, W, H, 24721);
+        if(hash % 3 === 0)
+            return null;
+        var horizontal = edge < 2, length = horizontal ? W : H;
+        var longRadius = 6 + (hash >>> 4) % 4, shortRadius = 5 + (hash >>> 8) % 2;
+        var rx, ry;
+        // Leave enough open water for separate bank rings at the island and
+        // mainland. Try a narrower island only when the whole rim still fits.
+        var gap = 3, best = null, bestScore = -Infinity;
+        var preferredAlong = length * (0.25 + ((hash >>> 12) % 501) / 1000);
+        while(!best && shortRadius >= 4) {
+            rx = horizontal ? longRadius : shortRadius;
+            ry = horizontal ? shortRadius : longRadius;
+            for(var y = ry + gap + 1; y < H - ry - gap - 1; ++y)
+                for(var x = rx + gap + 1; x < W - rx - gap - 1; ++x) {
+                    if(!water[y * W + x]) continue;
+                    var fits = true;
+                    for(var dy = -ry-gap; fits && dy <= ry+gap; ++dy)
+                        for(var dx = -rx-gap; dx <= rx+gap; ++dx)
+                            if(!water[(y+dy)*W+x+dx]) { fits = false; break; }
+                    if(!fits) continue;
+                    var along = horizontal ? x : y;
+                    var inward = edge === 0 ? y : edge === 1 ? H-1-y : edge === 2 ? x : W-1-x;
+                    var score = -Math.abs(preferredAlong - along) - inward * 0.45;
+                    if(score > bestScore) { best = {x:x,y:y}; bestScore = score; }
+                }
+            if(!best) --shortRadius;
+        }
+        if(!best) return null;
+        var cells = 0, phase = (hash >>> 16) / 65536 * Math.PI * 2;
+        for(var iy = -ry; iy <= ry; ++iy) for(var ix = -rx; ix <= rx; ++ix) {
+            var u = (horizontal ? ix : iy) / longRadius, v = (horizontal ? iy : ix) / shortRadius;
+            v += 0.20 * Math.sin(u * 3 + phase);
+            var radius = u * u + v * v;
+            if(radius > 1) continue;
+            water[(best.y+iy)*W+best.x+ix] = 0;
+            if(radius <= 0.40)
+                I.Map.AddMovement(map, best.x+ix, best.y+iy, M.KEEP_CLEAR);
+            ++cells;
+        }
+        return {x:best.x,y:best.y,cells:cells};
+    }
+
+    function reserveTerraceApproach(c, map, cliff, water) {
+        var start = map.anchors.start, W = map.width, H = map.height;
+        var apron = {x:cliff.crossing.x, y:cliff.top + (start.y < cliff.top ? -2 : 6)};
+        var costs = [], flat = [], finder = MapGen.Connectivity;
+        // Give the shore fitter room for banks on both sides of a neck.
+        var margin = 3;
+        var nearWater = new Uint8Array(W * H);
+        for(var wy = 0; wy < H; ++wy) for(var wx = 0; wx < W; ++wx) {
+            if(!water[wy * W + wx]) continue;
+            for(var by = Math.max(0, wy - margin); by <= Math.min(H - 1, wy + margin); ++by)
+                for(var bx = Math.max(0, wx - margin); bx <= Math.min(W - 1, wx + margin); ++bx)
+                    nearWater[by * W + bx] = 1;
+        }
+        function route(carve) {
+            for(var x = 0; x < W; ++x) {
+                costs[x] = [];
+                for(var y = 0; y < H; ++y) {
+                    var at = y * W + x, type = map.terrain[at];
+                    var solid = type === T.CLIFF_BODY || type === T.CLIFF_TOP;
+                    var border = x < 2 || x >= W - 2 || y < 2 || y >= H - 2;
+                    var cost = solid || border ? Infinity :
+                        water[at] ? (carve ? 30 : Infinity) :
+                        nearWater[at] ? (carve ? 4 : Infinity) : 1;
+                    costs[x][y] = cost;
+                    flat[at] = cost;
+                }
+            }
+            finder.InstallNativeWalkCost(c, costs, flat);
+            return finder.FindPath(c, costs, start, apron, "ice_terrace_approach");
+        }
+        if(route(false))
+            return 0;
+        var path = route(true) || [], removed = 0;
+        for(var i = 0; i < path.length; ++i) {
+            var point = path[i];
+            for(var y = Math.max(0, point.y - margin); y <= Math.min(H - 1, point.y + margin); ++y) {
+                for(var x = Math.max(0, point.x - margin); x <= Math.min(W - 1, point.x + margin); ++x) {
+                    var at = y * W + x;
+                    if(water[at]) {
+                        water[at] = 0;
+                        ++removed;
+                    }
+                    if(map.terrain[at] === T.LAND)
+                        I.Map.AddMovement(map, x, y, M.WALKABLE | M.KEEP_CLEAR |
+                            (x === point.x && y === point.y ? M.ROUTE_PRIMARY : 0));
+                }
+            }
+        }
+        return removed;
+    }
+
     function author(plan, map, rngs, c) {
-        var cliffPlan = I.RegionalTerrain.PlanIceCliff(c);
-        MapGen.Layout.RegionIntents.Prepare(c, cliffPlan ? cliffPlan.regions : null);
-        var regional = c.RegionalPlan, W = map.width, H = map.height;
+        var W = map.width, H = map.height;
+        var random = MapGen.Layout.WaterGeography.Random(c,rngs.terrain,24717);
+        var angle = random.Float(0, Math.PI), co = Math.cos(angle), si = Math.sin(angle);
+        var phase = random.Float(0, Math.PI * 2), edge = random.Int(0, 3);
+        var basin = MapGen.Layout.WaterGeography.Plan(random, W, H, c.Profile.SceneForests,c.Profile.WaterBodyKind);
+        basin.detailed=!!c.Profile.WaterBodyKind;
+        var cliffPlan = I.RegionalTerrain.PlanIceTiers(c) || I.RegionalTerrain.PlanIceCliff(c);
+        var districts = cliffPlan ? cliffPlan.regions : null;
+        if(c.Profile.VisualComposition === "coastal_shelf" && basin.kind === "inlets") {
+            basin.shelf = 0.14;
+            basin.depth *= 1.18;
+            basin.waterFraction = 0.29 + MapGen.Random.HashTile(c.Seed, W, H, 24719) / 4294967296 * 0.10;
+            var horizontalShore = basin.edge < 2;
+            var inset = Math.ceil((horizontalShore ? H : W) * 0.36);
+            // Put the districts behind the shoreline before they acquire
+            // anchors. Otherwise every site cuts a shallow bite into the bay.
+            var land = {x:2, y:2, w:W - 4, h:H - 4};
+            if(horizontalShore) {
+                land.h -= inset;
+                if(basin.edge === 0) land.y += inset;
+            } else {
+                land.w -= inset;
+                if(basin.edge === 2) land.x += inset;
+            }
+            districts = [land];
+        }
+        MapGen.Layout.RegionIntents.Prepare(c, districts);
+        var regional = c.RegionalPlan;
         if(!regional) return I.AuthorResult.Fail(I.AuthorReason.InsufficientOpenArea);
-        var random = MapGen.Layout.WaterGeography.Random(c,rngs.terrain,24717), regions = regional.regions, spine = regional.spine;
+        var regions = regional.regions, spine = regional.spine;
         var mode = c.Profile.RegionalIceTerrain;
         regional.landscape = mode;
         map.regions = [];
-        var cliff = I.RegionalTerrain.IceCliff(map, cliffPlan);
+        var tiers = cliffPlan && cliffPlan.bands, cliffs = [];
+        if(tiers) {
+            for(var band = 0; band < tiers.length; ++band)
+                cliffs.push(I.RegionalTerrain.IceCliff(map, tiers[band], band));
+        } else if(cliffPlan) {
+            cliffs.push(I.RegionalTerrain.IceCliff(map, cliffPlan));
+        }
         function anchor(point, owner) {
             for(var y = point.y - 2; y <= point.y + 2; ++y)
                 for(var x = point.x - 2; x <= point.x + 2; ++x) {
@@ -47,10 +174,6 @@ MapGen.Intent = MapGen.Intent || {};
                     if((sx - point.x) * (sx - point.x) + (sy - point.y) * (sy - point.y) <= 49)
                         protectedCells[sy * W + sx] = 1;
         }
-        var angle = random.Float(0, Math.PI), co = Math.cos(angle), si = Math.sin(angle);
-        var phase = random.Float(0, Math.PI * 2), edge = random.Int(0, 3);
-        var basin = MapGen.Layout.WaterGeography.Plan(random, W, H, c.Profile.SceneForests,c.Profile.WaterBodyKind);
-        basin.detailed=!!c.Profile.WaterBodyKind;
         if(c.Profile.WaterBodyKind) mode=basin.kind;
         if(c.Profile.WaterBodyKind && mode==="inlets") {
             // Bend the coast around objective ground before hard reservations
@@ -91,10 +214,13 @@ MapGen.Intent = MapGen.Intent || {};
         // Leave headroom for the renderer's wider shallow-water transitions.
         var budget = Math.floor(W * H * Math.min(c.Profile.RegionalIceWaterCoverage,
             c.Profile.MaxWaterCoverage * 0.78,
+            tiers ? 0.22 : cliffPlan && cliffPlan.compact ? 0.17 : 1,
             c.Profile.WaterBodyKind && basin.waterFraction !== undefined ? basin.waterFraction :
                 mode === "lakes" && basin.segments ? basin.waterFraction : 1));
         regional.waterCoverageTarget = budget / (W * H);
         for(var wi = 0; wi < Math.min(budget, proposals.length); ++wi) water[proposals[wi].i] = 1;
+        var island = c.Profile.VisualComposition === "coastal_shelf" && basin.kind === "inlets" ?
+            offshoreIsland(c, map, water, basin) : null;
         var seen = new Uint8Array(W * H), waterCells = 0;
         for(var start = 0; start < water.length; ++start) {
             if(!water[start] || seen[start]) continue;
@@ -111,6 +237,8 @@ MapGen.Intent = MapGen.Intent || {};
             if(queue.length < 18) { for(var rm = 0; rm < queue.length; ++rm) water[queue[rm]] = 0; }
             else waterCells += queue.length;
         }
+        for(var ci = 0; ci < cliffs.length; ++ci)
+            waterCells -= reserveTerraceApproach(c, map, cliffs[ci], water);
         for(var yy = 0; yy < H; ++yy) for(var xx = 0; xx < W; ++xx) {
             var index = yy * W + xx;
             if(map.terrain[index] === T.CLIFF_BODY || map.terrain[index] === T.CLIFF_TOP) continue;
@@ -166,7 +294,9 @@ MapGen.Intent = MapGen.Intent || {};
             {id: "regional.forest", kind: "forest", cells: target}]);
         c.IntentStyleContract = {style: c.Profile.GrammarIceLayoutStyle, landscape: mode,
             topology: regional.topology, waterCells: waterCells,
-            cliff:cliff, waterCrossings:route.crossings};
+            cliff:cliffs[0] || null, waterCrossings:route.crossings};
+        if(tiers) c.IntentStyleContract.cliffBands = cliffs;
+        if(island) c.IntentStyleContract.offshoreIsland = island;
         return I.AuthorResult.Ok([]);
     }
 

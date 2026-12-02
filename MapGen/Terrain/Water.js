@@ -132,7 +132,7 @@ MapGen.Terrain.Water = {
         if(!catalog || !catalog.SupportsWaterFeature)
             return true;
 
-        return catalog.SupportsWaterFeature(pContext.Profile.TerrainType, "crossings");
+        return catalog.SupportsWaterFeature(pContext.Profile.TerrainType, "crossings", pContext.Profile);
     },
 
     StampCrossing: function(pContext, pCrossing) {
@@ -183,7 +183,8 @@ MapGen.Terrain.Water = {
                 // cells, producing long square-ended blue bars and isolated
                 // blue blocks beside otherwise organic banks.
                 if(pCrossing.surface === "ford" && supportsCrossings &&
-                    MapGen.Layers.Get(pContext.Layers.water, x, y, 0))
+                    MapGen.Layers.Get(pContext.Layers.water, x, y, 0) &&
+                    !MapGen.Layers.Get(pContext.Layers.atlasBridgeFlank, x, y, 0))
                     MapGen.Layers.Set(pContext.Layers.crossing, x, y, 1);
             }
         }

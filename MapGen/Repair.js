@@ -36,7 +36,7 @@ MapGen.Repair = {
         if(!catalog || !catalog.SupportsWaterFeature)
             return true;
 
-        return catalog.SupportsWaterFeature(pContext.Profile.TerrainType, "crossings");
+        return catalog.SupportsWaterFeature(pContext.Profile.TerrainType, "crossings", pContext.Profile);
     },
 
     StampRouteDisc: function(pContext, pCenterX, pCenterY, pRadius) {
@@ -199,6 +199,8 @@ MapGen.Repair = {
     // cells are deliberately protected from TrimWaterCoverage; the repair can
     // take the same small number of cells from less important shoreline instead.
     IsBridgeWaterApproach: function(pContext, pX, pY) {
+        if(MapGen.Layers.Get(pContext.Layers.atlasBridgeFlank, pX, pY, 0))
+            return true;
         var bridges = pContext.Bridges || [];
 
         for(var index = 0; index < bridges.length; ++index) {
@@ -230,7 +232,8 @@ MapGen.Repair = {
                     continue;
                 if(MapGen.Layers.Get(pContext.Layers.crossing, x, y, 0))
                     continue;
-                if(this.IsBridgeWaterApproach(pContext, x, y))
+                if(this.IsBridgeWaterApproach(pContext, x, y) ||
+                    MapGen.Layers.Get(pContext.Layers.riverChannel, x, y, 0))
                     continue;
 
                 var cardinal = this.CountWaterNeighbours(pContext, x, y, false);
@@ -819,6 +822,9 @@ MapGen.Repair = {
                     var px = x0 + ox;
                     var py = y0 + oy;
                     if(px < 0 || py < 0 || px >= pContext.Width || py >= pContext.Height) continue;
+                    if(MapGen.Layers.Get(pContext.Layers.riverChannel, px, py, 0) &&
+                        MapGen.Layers.Get(pContext.Layers.water, px, py, 0))
+                        continue;
                     // Cliff body guard ([[mapgen_cliff_edge_to_edge]] Slice 1C).
                     // CarveBridge is the EnforceLandCohesion last-resort bridge
                     // — it would silently demolish a cliff cell if one lay on

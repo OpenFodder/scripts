@@ -1055,14 +1055,22 @@ MapGen.Validate = {
             var template = templateById[patch.template];
             if(!template || !patch.origin)
                 continue;
+            var expectedCells = [];
+            var complete = !!tiles;
             for(var row = 0; row < template.rows.length; ++row) {
                 for(var column = 0; column < template.rows[row].length; ++column) {
                     var expected = template.rows[row][column];
                     if(expected === null)
                         continue;
-                    authoredExpected[(patch.origin.x + column) + "," + (patch.origin.y + row)] = expected;
+                    var x = patch.origin.x + column, y = patch.origin.y + row;
+                    if((MapGen.Layers.Get(tiles, x, y, -1) & 0x1FF) !== expected)
+                        complete = false;
+                    expectedCells.push({key:x + "," + y, tile:expected});
                 }
             }
+            if(complete)
+                for(var cellIndex = 0; cellIndex < expectedCells.length; ++cellIndex)
+                    authoredExpected[expectedCells[cellIndex].key] = expectedCells[cellIndex].tile;
         }
 
         if(profile.TargetPackProfile !== "grammar_beach" || !layers.riverBank)
@@ -1077,11 +1085,15 @@ MapGen.Validate = {
 
                 var queue = [{ x: startX, y: startY }];
                 var componentSize = 0;
+                var componentIsAuthored = true;
                 MapGen.Layers.Set(visited, startX, startY, 1);
 
                 for(var queueIndex = 0; queueIndex < queue.length; ++queueIndex) {
                     var point = queue[queueIndex];
                     var boundary = false;
+                    var authoredTile = authoredExpected[point.x + "," + point.y];
+                    if(authoredTile === undefined)
+                        componentIsAuthored = false;
                     ++componentSize;
 
                     for(var directionIndex = 0; directionIndex < directions.length; ++directionIndex) {
@@ -1105,7 +1117,6 @@ MapGen.Validate = {
                         // their logical boundary; the neighbouring support
                         // tiles continue the painted curve. The square-edge
                         // rule applies only to procedurally selected cells.
-                        var authoredTile = authoredExpected[point.x + "," + point.y];
                         if((tileId === 107 || tileId === 167) && authoredTile !== tileId) {
                             this.Fail(
                                 pReport,
@@ -1117,7 +1128,9 @@ MapGen.Validate = {
                     }
                 }
 
-                if(componentSize < 8) {
+                // The mask omits grass-centred contours that still join
+                // the pieces of a complete motif in the rendered atlas.
+                if(componentSize < 8 && !componentIsAuthored) {
                     this.Fail(pReport, "quicksand_component_too_small:" + componentSize, false);
                     return;
                 }

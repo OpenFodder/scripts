@@ -78,10 +78,10 @@ MapGen.Layout.EdgeBiomes = {
             if(catalog.SupportsWaterFeatureForProfile)
                 return catalog.SupportsWaterFeatureForProfile(pContext.Profile, "coasts");
 
-            return catalog.SupportsWaterFeature(terrain, "coasts");
+            return catalog.SupportsWaterFeature(terrain, "coasts", pContext.Profile);
         }
         if(pKind === "swamp")
-            return catalog ? catalog.SupportsWaterFeature(terrain, "ponds") : true;
+            return catalog ? catalog.SupportsWaterFeature(terrain, "ponds", pContext.Profile) : true;
 
         return true;
     },
@@ -148,7 +148,7 @@ MapGen.Layout.EdgeBiomes = {
         if(catalog) {
             supportsCoast = catalog.SupportsWaterFeatureForProfile ?
                 catalog.SupportsWaterFeatureForProfile(pContext.Profile, "coasts") :
-                catalog.SupportsWaterFeature(pContext.Profile.TerrainType, "coasts");
+                catalog.SupportsWaterFeature(pContext.Profile.TerrainType, "coasts", pContext.Profile);
         }
 
         if(!supportsCoast)

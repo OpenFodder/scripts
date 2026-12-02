@@ -16,7 +16,11 @@ MapGen.Render = {
     ClassifyTile: function(pContext, pX, pY) {
         var layers = pContext.Layers;
 
-        if(MapGen.Layers.Get(layers.occupied, pX, pY, 0))
+        // An encounter's clearance disc can overlap a Moors bank. Its
+        // occupancy controls placement but does not turn the river into land.
+        var paintedWater = pContext.Profile && pContext.Profile.Name === "moors_wetlands" &&
+            MapGen.Layers.Get(layers.water, pX, pY, 0);
+        if(!paintedWater && MapGen.Layers.Get(layers.occupied, pX, pY, 0))
             return "featureGround";
 
         if(MapGen.Layers.Get(layers.crossing, pX, pY, 0))
@@ -111,7 +115,7 @@ MapGen.Render = {
         if(!pContext || !pContext.Layers || !pContext.Layers.structureGround)
             return 0;
 
-        var palette = MapGen.Terrain.TileCatalog.PaletteForTerrain(pContext.Profile.TerrainType);
+        var palette = MapGen.Terrain.TileCatalog.PaletteForTerrain(pContext.Profile.TerrainType, pContext.Profile);
         var correctionTiles = palette && palette.grass;
         var changed = 0;
 
@@ -166,14 +170,24 @@ MapGen.Render = {
     },
 
     BuildFallbackTileLayer: function(pContext) {
-        var palette = MapGen.Terrain.TileCatalog.PaletteForTerrain(pContext.Profile.TerrainType);
+        var catalog = MapGen.Terrain.TileCatalog.ProfileForTerrain(pContext.Profile.TerrainType, pContext.Profile);
+        var palette = catalog.palette;
         var tiles = MapGen.Layers.Create(pContext.Width, pContext.Height, 0);
-
+        var cover = catalog.coverStamp ? MapGen.Layers.Create(pContext.Width, pContext.Height, 0) : null;
         for(var x = 0; x < pContext.Width; ++x) {
             for(var y = 0; y < pContext.Height; ++y) {
                 var classification = this.ClassifyTile(pContext, x, y);
                 var paletteKey = this.PaletteKeyForClassification(classification);
                 var tileSet = palette[paletteKey] || palette.grass;
+                if(classification === "grass") {
+                    if(palette.path && MapGen.Layers.Get(pContext.Layers.path, x, y, 0))
+                        tileSet = palette.path;
+                    else if(palette.shadedGround && this.ClassificationCoverNearby(pContext, x, y))
+                        tileSet = palette.shadedGround;
+                }
+                if(classification === "tree" && palette.coverEdge &&
+                    this.ClassificationCoverNearby(pContext, x, y, 0))
+                    tileSet = palette.coverEdge;
                 var salt = classification === "water" ? 1 :
                     classification === "tree" ? 2 :
                     classification === "crossing" ? 3 :
@@ -182,14 +196,98 @@ MapGen.Render = {
                     classification === "coast" ? 8 :
                     classification === "terrainEdge" ? 9 : 10;
 
-                MapGen.Layers.Set(tiles, x, y, this.PickTile(tileSet, pContext, x, y, salt));
+                tiles[x][y] = this.PickTile(tileSet, pContext, x, y, salt);
+                if(cover && classification === "tree")
+                    cover[x][y] = 1;
+                if(classification === "water" && catalog.shore)
+                    this.PaintClassificationShore(pContext, tiles, x, y, catalog.shore);
             }
         }
+
+        if(cover)
+            this.PaintClassificationCover(pContext, tiles, cover, catalog.coverStamp);
+        if(catalog.originalAdjacency)
+            MapGen.OriginalTerrain.Apply(pContext, tiles, MapGen.OriginalTerrainAdjacency[catalog.originalAdjacency],
+                catalog);
 
         return {
             Tiles: tiles,
             Backend: "classification"
         };
+    },
+
+    ClassificationCoverNearby: function(pContext, pX, pY, pBlocked) {
+        var blocked = pContext.Layers.blocked;
+        var get = MapGen.Layers.Get;
+        var value = pBlocked === undefined ? 1 : pBlocked;
+        return get(blocked, pX - 1, pY, 0) === value || get(blocked, pX + 1, pY, 0) === value ||
+            get(blocked, pX, pY - 1, 0) === value || get(blocked, pX, pY + 1, 0) === value;
+    },
+
+    PaintClassificationShore: function(pContext, pTiles, pX, pY, pShore) {
+        var water = pContext.Layers.water;
+        var get = MapGen.Layers.Get;
+        var sides = (!get(water, pX, pY - 1, 1) ? 1 : 0) |
+            (!get(water, pX + 1, pY, 1) ? 2 : 0) |
+            (!get(water, pX, pY + 1, 1) ? 4 : 0) |
+            (!get(water, pX - 1, pY, 1) ? 8 : 0);
+        if(pShore[sides] !== undefined)
+            pTiles[pX][pY] = pShore[sides];
+    },
+
+    PaintClassificationCover: function(pContext, pTiles, pCover, pStamp) {
+        var height = pStamp.length;
+        var width = pStamp[0].length;
+        for(var y = 0; y + height <= pContext.Height; ++y) {
+            for(var x = 0; x + width <= pContext.Width; ++x) {
+                var fits = true;
+                for(var dy = 0; dy < height && fits; ++dy)
+                    for(var dx = 0; dx < width && fits; ++dx)
+                        fits = !!pCover[x + dx][y + dy];
+                if(!fits)
+                    continue;
+                for(var row = 0; row < height; ++row) {
+                    for(var col = 0; col < width; ++col) {
+                        if(pTiles)
+                            pTiles[x + col][y + row] = pStamp[row][col];
+                        pCover[x + col][y + row] = 0;
+                    }
+                }
+            }
+        }
+    },
+
+    TrimIncompleteCover: function(pContext) {
+        var profile = pContext.Profile;
+        var catalog = MapGen.Terrain.TileCatalog.ProfileForTerrain(profile.TerrainType, profile);
+        if(!catalog.coverStamp)
+            return;
+
+        var layers = pContext.Layers;
+        var remaining = MapGen.Layers.Create(pContext.Width, pContext.Height, 0);
+        var coverCount = 0;
+        for(var x = 0; x < pContext.Width; ++x) {
+            for(var y = 0; y < pContext.Height; ++y) {
+                if(this.ClassifyTile(pContext, x, y) === "tree" &&
+                    !MapGen.Layers.Get(layers.roomWall, x, y, 0)) {
+                    remaining[x][y] = 1;
+                    if(MapGen.Metrics.IsTreeBlocked(pContext, x, y))
+                        ++coverCount;
+                }
+            }
+        }
+        this.PaintClassificationCover(pContext, null, remaining, catalog.coverStamp);
+        var minimum = Math.ceil(pContext.Width * pContext.Height * (profile.MinTreeCoverage || 0));
+        for(var x = 0; x < pContext.Width && coverCount > minimum; ++x) {
+            for(var y = 0; y < pContext.Height && coverCount > minimum; ++y) {
+                if(!remaining[x][y] || !MapGen.Metrics.IsTreeBlocked(pContext, x, y))
+                    continue;
+                layers.blocked[x][y] = 0;
+                if(layers.owner[x][y] === MapGen.Layers.Owner.TREE)
+                    layers.owner[x][y] = MapGen.Layers.Owner.OPEN;
+                --coverCount;
+            }
+        }
     },
 
     BuildDirtyMaskString: function(pContext, pDirtyRegion) {
@@ -231,6 +329,8 @@ MapGen.Render = {
     },
 
     BuildTileLayer: function(pContext, pOptions) {
+        var profile = pContext.Profile;
+        var catalog = MapGen.Terrain.TileCatalog.ProfileForTerrain(profile.TerrainType, profile);
         var smoothed = null;
         var renderOptions = pOptions || {};
         var localFlushSplicedTiles = 0;
@@ -249,12 +349,32 @@ MapGen.Render = {
         MapGen.Context.Time(pContext, "Render.Smoothing", function() {
             MapGen.Layout.Reservations.Apply(pContext);
             MapGen.Layout.TerrainSpace.Apply(pContext);
-            if(MapGen.Terrain && MapGen.Terrain.Smoothing && MapGen.Terrain.Smoothing.Render)
+            if(profile.CompleteCoverStampsOnly)
+                MapGen.Render.TrimIncompleteCover(pContext);
+            if(!catalog.classificationRender && MapGen.Terrain.Smoothing && MapGen.Terrain.Smoothing.Render)
                 smoothed = MapGen.Terrain.Smoothing.Render(pContext, renderOptions);
         });
 
         if(!smoothed)
             smoothed = this.BuildFallbackTileLayer(pContext);
+
+        if(catalog.classificationRender) {
+            if(pContext.Cliffs && pContext.Cliffs.length)
+                MapGen.Features.PlateauCliffs.OverlayTiles(pContext, smoothed.Tiles);
+            if(pContext.Bridges && pContext.Bridges.length)
+                MapGen.Features.Bridges.OverlayTiles(pContext, smoothed.Tiles);
+            pContext.RenderedMap = {
+                TerrainType: profile.TerrainType,
+                TerrainTypeSub: profile.TerrainTypeSub,
+                Tiles: smoothed.Tiles,
+                Chars: null,
+                Counts: this.BuildClassificationCounts(pContext),
+                Backend: smoothed.Backend,
+                Smoothing: { fullTileProjection: true }
+            };
+            MapGen.Context.AddLog(pContext, "Built rendered tile layer using " + smoothed.Backend);
+            return pContext.RenderedMap;
+        }
 
         var grassVariantTiles = MapGen.Context.Time(pContext, "Render.GrassVariant", function() {
             if(MapGen.Terrain.Smoothing.GrassVariantSmoother)
@@ -293,7 +413,7 @@ MapGen.Render = {
         // calls below + the MapGen.Grammar.StyleMaterialize.ApplyGrammar* calls
         // are hardcoded overlay invocations into v1 modules in the throw boundary.
         // Each is already defensively-guarded (`if (MapGen.Features && ...)`),
-        // so post-strip P1.4 they short-circuit to 0 cleanly — no runtime crash.
+        // so post-strip P1.4 they short-circuit to 0 cleanly â€” no runtime crash.
         // PHASE 2: replace each with a v3 Concept finalise hook registered via
         // MapGen.Intent.RegisterFinaliser('cliff_body'|'bridge'|'cliff_helicopter'
         // |'jungle_soft_hazard'|'beach_ocean_edge', function(intentMap, tiles) {...}).

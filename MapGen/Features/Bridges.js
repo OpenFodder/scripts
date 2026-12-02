@@ -212,6 +212,131 @@ MapGen.Features.Bridges = (function() {
         }
     }
 
+    function fitAtlasBridge(c, crossing, recipe, lateralOffset) {
+        var horizontal = crossing.axis === "horizontal";
+        var along = horizontal ? crossing.x : crossing.y;
+        var across = (horizontal ? crossing.y : crossing.x) + lateralOffset;
+        var size = horizontal ? c.Width : c.Height;
+        var water = c.Layers.water;
+        function touchesWater(a) {
+            for(var side = 0; side < recipe[0].length; ++side) {
+                var x = horizontal ? a : across + side;
+                var y = horizontal ? across + side : a;
+                if(MapGen.Layers.Get(water, x, y, 0))
+                    return true;
+            }
+            return false;
+        }
+
+        if(!touchesWater(along)) {
+            var center = along;
+            for(var distance = 1; distance <= 3; ++distance) {
+                if(touchesWater(center - distance)) {
+                    along = center - distance;
+                    break;
+                }
+                if(touchesWater(center + distance)) {
+                    along = center + distance;
+                    break;
+                }
+            }
+            if(along === center) {
+                bumpReject(c, "atlasNoWater");
+                return null;
+            }
+        }
+        var first = along, last = along;
+        while(first > 0 && touchesWater(first - 1)) --first;
+        while(last < size - 1 && touchesWater(last + 1)) ++last;
+        if(first === 0 || last === size - 1 ||
+            last - first + 1 < Math.max(1, c.Profile.BridgeMinRiverWidth - 2)) {
+            bumpReject(c, "atlasSpan");
+            return null;
+        }
+
+        var flanks = [];
+        var fullWidth = 0;
+        for(var edge = first; edge <= last; ++edge) {
+            var nextToWater = 0;
+            for(var bank = -1; bank <= recipe[0].length; bank += recipe[0].length + 1) {
+                var fx = horizontal ? edge : across + bank;
+                var fy = horizontal ? across + bank : edge;
+                if(MapGen.Layers.Get(water, fx, fy, 0)) {
+                    flanks.push({x:fx, y:fy});
+                    ++nextToWater;
+                }
+            }
+            if(nextToWater === 2)
+                ++fullWidth;
+        }
+        // Long bends can put the proposed bridge along one bank. Only stamp
+        // a deck where the channel actually runs past both sides of it.
+        if(fullWidth < Math.ceil((last - first + 1) * 0.6)) {
+            bumpReject(c, "atlasFlanks");
+            return null;
+        }
+
+        var triplets = [];
+        for(var position = first - 1; position <= last + 1; ++position) {
+            var strip = recipe[position < first ? 0 : position > last ? 2 : 1];
+            for(var i = 0; i < strip.length; ++i) {
+                var x = horizontal ? position : across + i;
+                var y = horizontal ? across + i : position;
+                if(cellBlocksStamp(c, x, y))
+                    return null;
+                if(MapGen.Layout.Reservations.IsHardTerrain(c, x, y) ||
+                    MapGen.Layers.Get(c.Layers.atlasBridgeFlank, x, y, 0)) {
+                    bumpReject(c, "atlasReserved");
+                    return null;
+                }
+                triplets.push([x, y, strip[i]]);
+            }
+        }
+        return {triplets:triplets, flanks:flanks};
+    }
+
+    function placeAtlasBridge(c, crossing, recipe, waterSkirt) {
+        // Search nearby parallel spans while keeping the deck on the ford approach.
+        var fit = fitAtlasBridge(c, crossing, recipe, 0) ||
+            fitAtlasBridge(c, crossing, recipe, -1) ||
+            fitAtlasBridge(c, crossing, recipe, 1);
+        if(!fit)
+            return null;
+        var bridge = {axis:crossing.axis, subVariant:"sub0", triplets:[],
+            bounds:{minX:c.Width, minY:c.Height, maxX:-1, maxY:-1}};
+        clearFordCrossingStrip(c, crossing);
+        if(!c.Layers.atlasBridgeFlank)
+            c.Layers.atlasBridgeFlank = MapGen.Layers.Create(c.Width, c.Height, 0);
+        var deck = fit.triplets;
+        if(waterSkirt) {
+            deck = [];
+            bridge.skirt = [];
+            for(var i = 0; i < fit.triplets.length; ++i) {
+                var cell = fit.triplets[i];
+                if(i % 2 === 0) {
+                    deck.push(cell);
+                    continue;
+                }
+                bridge.skirt.push(cell);
+                if(i > 1 && i < fit.triplets.length - 2) {
+                    MapGen.Layers.Set(c.Layers.water, cell[0], cell[1], 1);
+                    MapGen.Layers.Set(c.Layers.atlasBridgeFlank, cell[0], cell[1], 1);
+                    MapGen.Layers.Set(c.Layers.keepClear, cell[0], cell[1], 0);
+                }
+            }
+        }
+        commitRow(c, bridge, deck, 0, 0);
+        for(var flank = 0; flank < fit.flanks.length; ++flank) {
+            var point = fit.flanks[flank];
+            MapGen.Layers.Set(c.Layers.keepClear, point.x, point.y, 1);
+            MapGen.Layers.Set(c.Layers.atlasBridgeFlank, point.x, point.y, 1);
+            MapGen.Layers.Set(c.Layers.crossing, point.x, point.y, 0);
+        }
+        crossing.surface = "bridge";
+        crossing.bridgeBounds = bridge.bounds;
+        return bridge;
+    }
+
     function placeAtCrossing(pContext, pBridgeStruct, pCrossing) {
         if(pCrossing.axis !== "vertical") {
             bumpReject(pContext, "noHorizontalVariant");
@@ -470,8 +595,11 @@ MapGen.Features.Bridges = (function() {
         if(!pContext || !pContext.Profile)
             return pContext;
 
-        var bridgeStruct = bridgeData(pContext);
-        if(!bridgeStruct) {
+        var profile = pContext.Profile;
+        var catalog = MapGen.Terrain.TileCatalog.ProfileForTerrain(profile.TerrainType, profile);
+        var atlasBridge = catalog.bridge;
+        var bridgeStruct = atlasBridge ? null : bridgeData(pContext);
+        if(!bridgeStruct && !atlasBridge) {
             MapGen.Context.AddLog(pContext, "Bridge pass skipped (no bridge data for biome)");
             return pContext;
         }
@@ -496,7 +624,12 @@ MapGen.Features.Bridges = (function() {
             pContext.Crossings && pContext.Crossings.length) {
             for(var index = 0; index < pContext.Crossings.length; ++index) {
                 ++crossingsAttempted;
-                var bridge = placeAtCrossing(pContext, bridgeStruct, pContext.Crossings[index]);
+                var crossing = pContext.Crossings[index];
+                var recipe = atlasBridge && atlasBridge[crossing.axis];
+                if(atlasBridge && !recipe)
+                    bumpReject(pContext, "atlasAxis");
+                var bridge = recipe ? placeAtlasBridge(pContext, crossing, recipe, catalog.bridgeWithWaterSkirt) :
+                    bridgeStruct ? placeAtCrossing(pContext, bridgeStruct, crossing) : null;
                 if(bridge) {
                     pContext.Bridges.push(bridge);
                     ++crossingsPlaced;
@@ -508,7 +641,7 @@ MapGen.Features.Bridges = (function() {
         // band that the cliff stamps actually populated. Currently used for
         // desert (jungle uses helicopter transit, ice uses in-stamp walkway).
         var cliffBridgePlaced = false;
-        if(pContext.Profile.CliffBridgeTransit && pContext.Cliffs && pContext.Cliffs.length) {
+        if(bridgeStruct && pContext.Profile.CliffBridgeTransit && pContext.Cliffs && pContext.Cliffs.length) {
             var cliffBridge = placeAtCliff(pContext, bridgeStruct);
             if(cliffBridge) {
                 pContext.Bridges.push(cliffBridge);
@@ -591,7 +724,13 @@ MapGen.Features.Bridges = (function() {
         var stamped = 0;
 
         for(var index = 0; index < pContext.Bridges.length; ++index) {
-            var triplets = pContext.Bridges[index].triplets;
+            var bridge = pContext.Bridges[index];
+            var triplets = bridge.triplets;
+            var skirt = bridge.skirt || [];
+            for(var s = 0; s < skirt.length; ++s) {
+                if(MapGen.Layers.Set(pTiles, skirt[s][0], skirt[s][1], skirt[s][2]))
+                    ++stamped;
+            }
             for(var t = 0; t < triplets.length; ++t) {
                 var triplet = triplets[t];
                 if(MapGen.Layers.Set(pTiles, triplet.x, triplet.y, triplet.tileId)) {

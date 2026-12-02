@@ -269,13 +269,25 @@ MapGen.Grammar = MapGen.Grammar || {};
         return Math.floor(random.Float(0, 4294967296)) >>> 0;
     },
 
+    UsesRegionalBeachChannel: function(c) {
+        var profile = c.Profile;
+        return profile.Name === "grammar_beach" && profile.RegionalComposition &&
+            profile.VisualComposition !== "coastal_shelf" &&
+            !MapGen.Context.IsMultiplayer(c) && c.Width >= 44 && c.Height >= 40 &&
+            MapGen.Random.HashTile(c.Seed, 0, 0, 36977) % 5 === 0;
+    },
+
+    RegionalBeachChannelCenter: function(c) {
+        var roll = MapGen.Random.HashTile(c.Seed, 23, 41, 36979) / 4294967296;
+        return Math.round(c.Height * (0.40 + roll * 0.20));
+    },
+
     GrammarBeachFamily: function(pContext) {
-        if(pContext.Profile && pContext.Profile.GrammarBeachChannel)
+        if(pContext.Profile && (pContext.Profile.GrammarBeachChannel || this.UsesRegionalBeachChannel(pContext)))
             return "mapm6_bridge_channel";
         var roll = this.GrammarBeachVariantHash(pContext, 3541, true) % 100;
 
-        // Beach means coast. Keep both coast orientations; the interior
-        // channel is selected only by the explicit river-crossing profile.
+        // Outside the bridge-channel family, keep both coast orientations.
         // Historical names feed anchors; terrain uses local legal joins.
         if(roll < 59)
             return "mapm5_top_bank";
@@ -635,14 +647,24 @@ MapGen.Grammar = MapGen.Grammar || {};
     RegionalBeachCoastDimensions: function(c) {
         var form = [0, 0, 1, 2][this.GrammarBeachVariantHash(c, 3697, false) % 4];
         var roll = this.GrammarBeachVariantHash(c, 3691, false) % 4;
-        var depth = form === 1 ? 0.12 + roll * 0.08 :
-            form === 2 ? 0.24 + roll * 0.14 : 0.10 + roll * 0.10;
+        var depth = form === 1 ? 0.17 + roll * 0.04 :
+            form === 2 ? 0.24 + roll * 0.14 : 0.16 + roll * 0.035;
         var dimensions={form: form,
             depth: depth,
-            entry: form === 1 ? depth * 0.70 : form === 2 ? 0.02 : 0,
+            entry: form === 1 ? 0.035 + roll * 0.015 : form === 2 ? 0.02 : 0,
             course: this.GrammarBeachVariantHash(c, 3701, false) % 4};
         if(c.Profile.VisualComposition === "coastal_shelf") {
             dimensions.form=1; dimensions.depth=0.40+roll*0.03; dimensions.entry=0.26+roll*0.02;
+        } else if(form === 1 && this.GrammarBeachFamily(c) === "mapm8_corner_cove") {
+            // A shallow shelf has too few rises to carry the diagonal shore
+            // grammar across a wide map. Give it a dry lead-in like mapm8.
+            dimensions.trimSouthShelf = true;
+            dimensions.entry = 0;
+        } else if(form === 1 && this.GrammarBeachFamily(c) === "mapm5_top_bank") {
+            // The mapm5 sand bank advances every few rows. A shallow
+            // full-height shelf can only repeat the same vertical tile.
+            dimensions.depth = 0.30 + roll * 0.04;
+            dimensions.eastShelf = true;
         }
         if(c.Profile.WaterVariation) {
             // Unequal shelf lengths and concentrated advances give each coast
@@ -658,14 +680,31 @@ MapGen.Grammar = MapGen.Grammar || {};
         return dimensions;
     },
 
+    RegionalBeachCoastStart: function(c, dimensions, axisLength) {
+        var length = this.GrammarBeachLengthVariant(c);
+        if(dimensions.trimSouthShelf) {
+            var rises = Math.round(c.Height * dimensions.depth);
+            var shelfSpan = Math.max(12, rises * 4 + length);
+            return Math.max(0, axisLength - shelfSpan);
+        }
+        if(dimensions.form !== 0) return 0;
+        // The exposed corner in mapm8 occupies the last fifth of each edge.
+        // Vary the entry across seeds while keeping most of the edge inland.
+        var span = Math.max(12, Math.round(axisLength * (0.23 + length * 0.042)));
+        return Math.max(0, axisLength - span);
+    },
+
     RegionalBeachDepthFraction: function(dimensions, progress) {
         // Broad shelves and concentrated bends change the map's silhouette.
         // Every course is monotone: sub1 has no reverse-facing beach caps.
         var values = dimensions.values || regionalCoastCourses[dimensions.course], segments=values.length-1;
-        var at = Math.max(0, Math.min(1, progress)) * segments;
+        progress = Math.max(0, Math.min(1, progress));
+        var at = progress * segments;
         var index = Math.min(segments-1, Math.floor(at)), t = at - index;
-        return dimensions.entry + (dimensions.depth - dimensions.entry) *
-            (values[index] + (values[index + 1] - values[index]) * t);
+        var advance = values[index] + (values[index + 1] - values[index]) * t;
+        if(dimensions.eastShelf)
+            advance = (2 * progress + advance) / 3;
+        return dimensions.entry + (dimensions.depth - dimensions.entry) * advance;
     },
 
     BuildComposableGrammarBeachCoast: function(pContext, pFamily) {
@@ -680,14 +719,7 @@ MapGen.Grammar = MapGen.Grammar || {};
         var coastForm = dimensions ? dimensions.form : 0;
         var spanFractions = [0.42, 0.50, 0.58, 0.66, 0.74, 0.84];
         var span = Math.round(axisLength * spanFractions[lengthVariant]);
-        var spanProfile = 0, widthProfile = 0;
-        if(regional) {
-            // Keep the original edge families and monotone contour, while
-            // varying regional shelf extent independently of route topology.
-            spanProfile = this.GrammarBeachVariantHash(pContext, 3683, false) % 3;
-            widthProfile = this.GrammarBeachVariantHash(pContext, 3687, false) % 3;
-            span += Math.round(axisLength * (spanProfile - 1) * 0.07);
-        }
+        var widthProfile = regional ? this.GrammarBeachVariantHash(pContext, 3687, false) % 3 : 0;
         span = Math.max(12, Math.min(axisLength, span));
 
         // A sub1 beach can enter through the top/right or bottom/right map
@@ -701,7 +733,7 @@ MapGen.Grammar = MapGen.Grammar || {};
         // A full-edge coast may enter the map already deep. Starting every
         // contour at one water tile forced all beaches into corner wedges.
         // Both forms still use only east/south-facing, monotone atlas joins.
-        if(coastForm !== 0) start = 0;
+        if(regional) start = this.RegionalBeachCoastStart(pContext, dimensions, axisLength);
         span = axisLength - start;
 
         var waterPoints = [];
@@ -774,7 +806,6 @@ MapGen.Grammar = MapGen.Grammar || {};
             }
             regional.coast = {family: pFamily, depth: maximumWaterDepth, span: span,
                 form: ["corner", "shelf", "deep"][coastForm], course:dimensions.course,
-                spanProfile: spanProfile,
                 widthProfile: widthProfile};
         }
 
@@ -995,7 +1026,34 @@ MapGen.Grammar = MapGen.Grammar || {};
         return Math.min(pHeight, Math.max(5, Math.floor(pContext.Height * coverage) - 1));
     },
 
+    FitRegionalBeachChannelIsland: function(c, topByX, bottomByX, bridgeXs) {
+        var width = c.Width >= 70 ? 8 : 6, height = 4;
+        var best = null, bestScore = -Infinity;
+        for(var x = 6; x + width <= c.Width - 6; ++x) {
+            if(bridgeXs.some(function(bridge) { return x - 5 <= bridge && bridge < x + width + 5; }))
+                continue;
+            var top = Math.max.apply(null, topByX.slice(x, x + width)) + 2;
+            var bottom = Math.min.apply(null, bottomByX.slice(x, x + width)) - 2;
+            if(bottom - top + 1 < height)
+                continue;
+            var score = bottom - top + MapGen.Random.HashTile(c.Seed, x, top, 3599) / 4294967296;
+            if(score > bestScore) {
+                best = {x:x, y:Math.floor((top + bottom - height + 1) / 2), width:width, height:height};
+                bestScore = score;
+            }
+        }
+        if(!best)
+            return null;
+        for(var dx = 0; dx < width; ++dx) {
+            var inset = dx === 0 || dx === width - 1 ? 1 : 0;
+            for(var dy = inset; dy < height - inset; ++dy)
+                MapGen.Layers.Set(c.Layers.water, best.x + dx, best.y + dy, 0);
+        }
+        return best;
+    },
+
     BuildMapm6BridgeChannel: function(pContext) {
+        var regionalChannel = this.UsesRegionalBeachChannel(pContext);
         var waterPoints = [];
         var waterSeen = {};
         var courseVariant = this.GrammarBeachCourseVariant(pContext);
@@ -1012,6 +1070,24 @@ MapGen.Grammar = MapGen.Grammar || {};
         var centerY = Math.round(
             (pContext.Height * centerFractions[layoutVariant]) + (centerRoll * 0.25)
         );
+        if(regionalChannel)
+            centerY = this.RegionalBeachChannelCenter(pContext);
+        var courseOffset = 0;
+        var courseLimit = pContext.Width >= 56 ? 2 : 1;
+        var courseAim = null;
+        if(regionalChannel) {
+            var random = MapGen.Random.CreateSeeded(MapGen.Random.HashTile(pContext.Seed, 29, 47, 36983));
+            var tilt = random.Chance(0.35);
+            var direction = random.Chance(0.5) ? -1 : 1;
+            var phase = random.Float(0, Math.PI * 2);
+            var sweep = random.Float(2.4, 5.0);
+            courseLimit = Math.min(9, Math.floor(pContext.Height * 0.13));
+            courseAim = function(fraction) {
+                return Math.round(courseLimit * (tilt ? direction * (2 * fraction - 1) :
+                    Math.sin(fraction * sweep + phase)));
+            };
+            courseOffset = courseAim(0);
+        }
         var top = Math.max(8, Math.min(
             pContext.Height - channelHeight - 9,
             centerY - Math.floor(channelHeight * 0.5)
@@ -1019,9 +1095,7 @@ MapGen.Grammar = MapGen.Grammar || {};
         var bottom = top + channelHeight - 1;
         var topByX = [];
         var bottomByX = [];
-        var courseOffset = 0;
-        var courseLimit = pContext.Width >= 56 ? 2 : 1;
-        var nextCourseChange = 8 + (
+        var nextCourseChange = (regionalChannel ? 5 : 8) + (
             MapGen.Random.HashTile(pContext.Seed, 149, 151, 3579) % 8
         );
         var courseChanges = 0;
@@ -1047,7 +1121,11 @@ MapGen.Grammar = MapGen.Grammar || {};
                     3581
                 ) % 5;
                 var courseDirection = courseRoll < 2 ? -1 : 1;
-                if(courseOffset <= -courseLimit)
+                if(courseAim) {
+                    // Keep a flat shelf between steps for the deck and flanks.
+                    var aim = courseAim(x / (pContext.Width - 1));
+                    courseDirection = aim === courseOffset ? 0 : aim > courseOffset ? 1 : -1;
+                } else if(courseOffset <= -courseLimit)
                     courseDirection = 1;
                 else if(courseOffset >= courseLimit)
                     courseDirection = -1;
@@ -1055,8 +1133,8 @@ MapGen.Grammar = MapGen.Grammar || {};
                     courseDirection = courseOffset > 0 ? -1 : 1;
                 courseOffset += courseDirection;
                 ++courseChanges;
-                nextCourseChange += 9 + (
-                    MapGen.Random.HashTile(pContext.Seed, x, courseChanges, 3583) % 9
+                nextCourseChange += (regionalChannel ? 4 : 9) + (
+                    MapGen.Random.HashTile(pContext.Seed, x, courseChanges, 3583) % (regionalChannel ? 4 : 9)
                 );
             }
 
@@ -1079,8 +1157,11 @@ MapGen.Grammar = MapGen.Grammar || {};
                 );
             }
 
-            topByX[x] = top + courseOffset;
-            bottomByX[x] = bottom + courseOffset + depthOffset;
+            var offset = regionalChannel ?
+                Math.max(4 - top, Math.min(pContext.Height - 5 - bottom - depthOffset, courseOffset)) :
+                courseOffset;
+            topByX[x] = top + offset;
+            bottomByX[x] = bottom + offset + depthOffset;
             minimumChannelHeight = Math.min(
                 minimumChannelHeight,
                 bottomByX[x] - topByX[x] + 1
@@ -1208,6 +1289,15 @@ MapGen.Grammar = MapGen.Grammar || {};
                 MapGen.Terrain.Water.StampCrossing(pContext, crossing);
         }
 
+        var island = regionalChannel ?
+            this.FitRegionalBeachChannelIsland(pContext, topByX, bottomByX, bridgeXs) : null;
+        if(island) {
+            waterPoints = waterPoints.filter(function(point) {
+                return MapGen.Layers.Get(pContext.Layers.water, point.x, point.y, 0);
+            });
+            shorePoints = this.BuildBeachShorePoints(pContext, waterPoints);
+            river.points = shorePoints;
+        }
         pContext.Rivers.push(river);
         return {
             river: river,
@@ -1232,6 +1322,7 @@ MapGen.Grammar = MapGen.Grammar || {};
             edgeDepthChanges: courseChanges + depthChanges,
             edgeControlCount: courseChanges + depthChanges + 1,
             bridgeXs: bridgeXs,
+            channelIsland: island,
             channelTop: top,
             channelBottom: bottom,
             channelTopByX: topByX,
@@ -3705,7 +3796,9 @@ MapGen.Grammar = MapGen.Grammar || {};
             ++reapplied;
         }
 
-        if(!live.quicksand || live.quicksand.authoredTemplates !== true)
+        var authoredQuicksand = live.quicksand && live.quicksand.authoredTemplates === true;
+        var pruned = 0;
+        if(!authoredQuicksand) {
             expanded = this.ExpandLiveQuicksandSafeCells(
                 pContext,
                 safeQuicksand,
@@ -3713,11 +3806,15 @@ MapGen.Grammar = MapGen.Grammar || {};
                 quicksand,
                 Math.round(Number(live.dynamicSinkingTarget || 0))
             );
-        var pruned = this.PruneSmallLiveQuicksandComponents(
-            pContext,
-            safeQuicksand,
-            safeQuicksandLookup
-        );
+            pruned = this.PruneSmallLiveQuicksandComponents(
+                pContext,
+                safeQuicksand,
+                safeQuicksandLookup
+            );
+        }
+        // An authored border can have a disconnected bank cell where its
+        // grass-centred contour still joins the patch. The tile stamper drops
+        // the complete motif if a route or structure claims any of it.
         sinking = this.RebalanceLiveDynamicSinkingCells(pContext, safeQuicksand, safeQuicksandLookup);
 
         if((waterReapplied || beachReapplied || reapplied) && MapGen.Context && MapGen.Context.AddLog)
@@ -3813,6 +3910,7 @@ MapGen.Grammar = MapGen.Grammar || {};
             beachChannelBottom: riverInfo.channelBottom,
             beachChannelTopByX: riverInfo.channelTopByX || null,
             beachChannelBottomByX: riverInfo.channelBottomByX || null,
+            beachChannelIsland: riverInfo.channelIsland || null,
             beachCourseVariant: riverInfo.courseVariant,
             beachExitEdge: riverInfo.exitEdge || null,
             beachPlacementVariant: riverInfo.placementVariant,

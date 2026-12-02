@@ -7,6 +7,8 @@ MapGen.Grammar.Birds = {
     },
 
     Supported: function(profile) {
+        if(profile.TilesetGame === 2)
+            return false;
         // CF1 originals use 66/67 on these atlases. Beach shares junarmy.
         // Do not infer support for indoor, moor or special-edition sheets.
         var terrain = profile.TerrainType, sub = profile.TerrainTypeSub || 0;

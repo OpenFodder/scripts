@@ -977,6 +977,96 @@ MapGen.Profiles = (function() {
     };
 
     var profiles = {
+        desert_patrol: {
+            GeneratorCore: "official_grammar",
+            TilesetGame: 1,
+            TerrainType: Terrain.Types.Desert,
+            TerrainVariant: "des_sub0",
+            ForcedObjectiveLabel: "destroy_buildings",
+            GrammarStandaloneBuildingTarget: 2,
+            ObjectiveTemplates: ["destroy_buildings"],
+            TreeCoverage: 0,
+            MinTreeCoverage: 0,
+            MaxTreeCoverage: 0,
+            AtlasLandmark: "red_ridge",
+            OutcropChance: 0,
+            OutcropsPer2048Tiles: 0,
+            TacticalCoverShaping: false,
+            OpenAreaBreakup: false,
+            PostPlacementCover: false,
+            PerimeterCover: false,
+            PlateauChance: 0,
+            CliffChance: 0
+        },
+        moors_wetlands: {
+            GeneratorCore: "official_grammar",
+            TilesetGame: 1,
+            TerrainType: Terrain.Types.Moors,
+            TerrainVariant: "mor_sub0",
+            ForcedObjectiveLabel: "enemy_heavy",
+            ObjectiveTemplates: ["kill_enemies"],
+            PondChance: 0.65,
+            RiverChance: 0.85,
+            RiverAxis: "vertical",
+            RiverCrossingPreferRoute: true,
+            PreserveMainRiver: true,
+            BridgeMinRiverWidth: 3,
+            AtlasLandmark: "moors_road",
+            MaxWaterCoverage: [0.22, 0.34]
+        },
+        interior_compound: {
+            GeneratorCore: "official_grammar",
+            TilesetGame: 1,
+            TerrainType: Terrain.Types.Interior,
+            TerrainVariant: "int_sub0",
+            ForcedObjectiveLabel: "destroy_buildings",
+            GrammarStandaloneBuildingTarget: 2,
+            RouteRoomCount: 0,
+            AtlasLandmark: "facility_front",
+            // Solid facility walls and rock ridges supply the main cover.
+            // Leave open floor between them as in the retail interior maps.
+            TreeCoverage: [0.08, 0.14],
+            MinTreeCoverage: 0.05,
+            PerimeterCover: false,
+            ObjectiveTemplates: ["destroy_buildings"]
+        },
+        cf2_jungle: {
+            GeneratorCore: "official_grammar",
+            TilesetGame: 2,
+            TerrainType: Terrain.Types.Jungle,
+            TerrainVariant: "jun_sub0",
+            ForcedObjectiveLabel: "enemy_heavy",
+            ObjectiveTemplates: ["kill_enemies"],
+            RiverChance: 0.80,
+            MaxWaterCoverage: [0.16, 0.25],
+            PlateauChance: 0,
+            CliffChance: 0
+        },
+        cf2_ice: {
+            GeneratorCore: "official_grammar",
+            TilesetGame: 2,
+            TerrainType: Terrain.Types.Ice,
+            TerrainVariant: "ice_sub0",
+            ForcedObjectiveLabel: "enemy_heavy",
+            ObjectiveTemplates: ["kill_enemies"],
+            RouteRoomCount: 0,
+            AtlasLandmark: "industrial_platforms",
+            TreeCoverage: [0.08, 0.13],
+            MinTreeCoverage: 0.05,
+            MaxTreeCoverage: 0.26,
+            LandFraction: 1,
+            ContinentStyles: [{name:"mainland", weight:1, landFraction:1}],
+            TacticalCoverShaping: false,
+            RouteExposureBreakup: false,
+            RouteExposureHardFail: false,
+            OpenFieldScreens: false,
+            OpenAreaBreakup: false,
+            FinalOpenFieldCover: false,
+            PostPlacementCover: false,
+            PlateauChance: 0,
+            CliffChance: 0,
+            MaxWaterCoverage: 0
+        },
         grammar_jungle: {
             GeneratorCore: "official_grammar",
             TargetPackProfile: "grammar_jungle",
@@ -2587,28 +2677,45 @@ MapGen.Profiles = (function() {
         ForcedIceLayoutStyle: "ice_compound_raid"
     });
 
-    var unsupportedProfiles = {
-        desert_patrol: "desert terrain does not have an official grammar profile yet",
-        unsupported_desert_terrain: "desert terrain does not have an official grammar profile yet",
-        moors_wetlands: "moors terrain does not have an official grammar profile yet",
-        unsupported_moors_terrain: "moors terrain does not have an official grammar profile yet",
-        interior_compound: "interior terrain does not have an official grammar profile yet",
-        unsupported_interior_terrain: "interior terrain does not have an official grammar profile yet",
-        afx_snowfield: "AmigaFormat terrain does not have an official grammar profile yet",
-        unsupported_afx_terrain: "AmigaFormat terrain does not have an official grammar profile yet"
-    };
-
-    function unsupportedProfileReason(pName) {
-        if(unsupportedProfiles.hasOwnProperty(pName))
-            return unsupportedProfiles[pName];
-        return "";
-    }
-
+    profiles.cf2_desert = merge(profiles.desert_patrol, {
+        TilesetGame: 2,
+        AtlasLandmark: "sandstone_front",
+        TreeCoverage: [0.08, 0.14],
+        MinTreeCoverage: 0.04,
+        MaxTreeCoverage: 0.20,
+        TacticalCoverShaping: true,
+        OpenAreaBreakup: true,
+        PostPlacementCover: true,
+        PerimeterCover: true,
+        PondChance: 0.45,
+        PlateauChance: 0,
+        CliffChance: 0
+    });
+    profiles.cf2_moors = merge(profiles.moors_wetlands, {
+        TilesetGame: 2,
+        AtlasLandmark: null,
+        TownBlocks: true,
+        PondChance: 0,
+        LakeChance: 0,
+        MaxWaterCoverage: 0,
+        OutcropChance: 0,
+        OutcropsPer2048Tiles: 0,
+        TreeCoverage: [0.10, 0.16],
+        MinTreeCoverage: 0.04,
+        MaxTreeCoverage: 0.22
+    });
+    profiles.cf2_interior = merge(profiles.interior_compound, {
+        TilesetGame: 2,
+        RouteRoomCount: 4,
+        AtlasLandmark: "purple_chasm",
+        TreeCoverage: [0.10, 0.16],
+        MinTreeCoverage: 0.06,
+        PerimeterCover: true
+    });
     function resolve(pName, pOverrides, pRandom, pGameMode) {
         var requestedName = pName || defaults.Name;
         var resolvedName = requestedName;
         var random = pRandom || MapGen.Random.CreateSeeded(0);
-        var unsupportedReason = unsupportedProfileReason(requestedName) || unsupportedProfileReason(resolvedName);
         var knownProfile = !!profiles[resolvedName];
         var base = profiles[resolvedName] || profiles[defaults.Name];
         var terrainKey = (base && base.TerrainType !== undefined) ? base.TerrainType : defaults.TerrainType;
@@ -2624,7 +2731,8 @@ MapGen.Profiles = (function() {
         // maze/neck/crossing retains its own terrain contract.
         MapGen.Variation.ConfigureProfile(raw, resolvedName, random);
         compositionVariant = resolveCompositionVariant(random, (pOverrides && pOverrides.CompositionVariants) || raw.CompositionVariants ||
-            (MapGen.ProfileCompositions && MapGen.ProfileCompositions.ForProfile(resolvedName, pOverrides, pGameMode)));
+            (MapGen.ProfileCompositions && MapGen.ProfileCompositions.ForProfile(resolvedName, pOverrides, pGameMode,
+                random.InitialSeed)));
         var visualStyle=null;
         if(!pGameMode || pGameMode.kind!=="multiplayer") {
             visualStyle=MapGen.VisualCompositions.Choose(resolvedName,random.InitialSeed,
@@ -2638,6 +2746,9 @@ MapGen.Profiles = (function() {
             MapGen.VisualCompositions.Configure(raw, resolvedName, random.InitialSeed,
                 compositionVariant ? compositionVariant.name : "", pOverrides, visualStyle);
         raw = merge(raw, pOverrides || {});
+        if(/^(afx_snowfield|action_jungle|plus_jungle|the_one_jungle|the_one_ice|cf2_alien_interior)$/.test(requestedName) ||
+            raw.AtlasRules || raw.TerrainType === Terrain.Types.AmigaFormat)
+            throw new Error("Random maps do not support demo tilesets: " + requestedName);
         extremeFields = (raw.ExtremeFields instanceof Array) ? raw.ExtremeFields : [];
         isExtreme = function(pField) {
             for(var i = 0; i < extremeFields.length; ++i)
@@ -2650,7 +2761,6 @@ MapGen.Profiles = (function() {
         resolved.Name = resolvedName;
         resolved.RequestedName = requestedName;
         resolved.CompositionVariant = compositionVariant ? compositionVariant.name : "";
-        resolved.UnsupportedProfileReason = unsupportedReason;
         resolved.Width = resolveRange(random, raw.Width, true);
         resolved.Height = resolveRange(random, raw.Height, true);
 
@@ -2739,16 +2849,7 @@ MapGen.Profiles = (function() {
         resolved.MaxRepairPasses = resolveRange(random, raw.MaxRepairPasses, true);
         resolved.LayoutTemplate = resolveLayoutTemplate(random, raw.LayoutTemplates);
         resolved.Validation = validate(resolved);
-        if(unsupportedReason) {
-            addIssue(
-                resolved.Validation,
-                "errors",
-                "ProfileName",
-                "unsupported profile: " + requestedName + " (" + unsupportedReason + ")"
-            );
-            resolved.Validation.ok = false;
-        }
-        else if(!knownProfile) {
+        if(!knownProfile) {
             addIssue(
                 resolved.Validation,
                 "errors",

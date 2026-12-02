@@ -115,12 +115,16 @@ MapGen.Integration = MapGen.Integration || {};
         return spacing;
     };
 
-    // One spacing contract for planning and both validators. Current visual
-    // missions never relax their gap for camp membership or fallback metadata.
+    // One spacing contract for planning and both validators.
     pIntegration.StructurePairSpacing = function(c, left, right) {
         var spacing = Math.max(this.StructureSpacing(left.spec || {},c),
             this.StructureSpacing(right.spec || {},c));
-        if(c && c.MissionLayout && c.MissionLayout.version >= 2) return spacing;
+        if(c && c.MissionLayout && c.MissionLayout.version >= 2) {
+            if(c.MissionLayout.campSpacing &&
+                MapGen.Layout.Settlements.SameCamp(c, left.settlementLot, right.settlementLot))
+                return c.MissionLayout.campSpacing;
+            return spacing;
+        }
         // Preserve explicitly authored legacy layouts and their audited
         // fallback clearances. These exceptions do not apply to visual maps.
         if(typeof left.spacingOverride === "number") spacing = Math.min(spacing,left.spacingOverride);

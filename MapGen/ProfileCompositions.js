@@ -5,6 +5,29 @@ var MapGen = MapGen || {};
 // Water-rich landscapes use the atlas's existing 32% ceiling. Navigation,
 // objective, footprint and rendered-tile checks still apply to every landscape.
 MapGen.ProfileCompositions = {
+    moors_wetlands: [
+        {name:"wooded_river", weight:3, overrides:{
+            RiverChance:1, RiverWidth:[1, 2], TreeCoverage:[0.27, 0.37],
+            MinTreeCoverage:0.14, PondChance:0.18,
+            CrossingCount:1, CrossingsPer2048Tiles:undefined
+        }},
+        {name:"flooded_basin", weight:3, overrides:{
+            RiverChance:1, RiverWidth:[2, 3], RiverFloodBasin:true,
+            TreeCoverage:[0.14, 0.24], MinTreeCoverage:0.07,
+            PondChance:0.18, MaxWaterCoverage:0.44,
+            CrossingCount:1, CrossingsPer2048Tiles:undefined
+        }},
+        {name:"pasture_channels", weight:2, overrides:{
+            RiverChance:1, RiverWidth:[1, 2], RiverBranchChance:0.65, MaxBranchDepth:1,
+            TreeCoverage:[0.16, 0.27], MinTreeCoverage:0.10, PondChance:0.45,
+            CrossingCount:1, CrossingsPer2048Tiles:undefined
+        }}
+    ],
+    MoorsVillage: {name:"village_crossroads", weight:1, overrides:{
+        RiverChance:0, PondChance:0.30, TreeCoverage:[0.17, 0.27],
+        MinTreeCoverage:0.10, CrossingCount:0, CrossingsPer2048Tiles:undefined
+    }},
+
     grammar_jungle: [
         {
             name: "inland_trails", weight: 1,
@@ -115,8 +138,14 @@ MapGen.ProfileCompositions = {
         return fallback;
     },
 
-    ForProfile: function(name, overrides, mode) {
+    ForProfile: function(name, overrides, mode, seed) {
         var choices = this[name];
+        if(name === "moors_wetlands") {
+            if(mode && mode.kind === "multiplayer") return null;
+            if(typeof seed === "number" && MapGen.Random.HashTile(seed, 97, 53, 8123) / 4294967296 > 8 / 9)
+                return [this.MoorsVillage];
+            return choices;
+        }
         if(name !== "grammar_jungle" || mode && mode.kind === "multiplayer" ||
             overrides && (overrides.VisualComposition === false || overrides.RegionalComposition === false))
             return choices;

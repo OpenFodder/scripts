@@ -137,7 +137,7 @@ MapGen.Layout.WaterGeography = {
             var along=plan.edge<2 ? x : y;
             var inward=plan.edge===0 ? y : plan.edge===1 ? 1-y : plan.edge===2 ? x : 1-x;
             var bay=Math.exp(-Math.pow((along-plan.mouth)/0.19,2))*plan.depth;
-            var coast=0.06+bay+0.035*Math.sin(along*13+plan.phase);
+            var coast=(plan.shelf === undefined ? 0.06 : plan.shelf)+bay+0.035*Math.sin(along*13+plan.phase);
             var sites=plan.shoreSites || [];
             for(var s=0;s<sites.length;++s) {
                 var site=sites[s], offset=(along-site.along)*site.length/20;

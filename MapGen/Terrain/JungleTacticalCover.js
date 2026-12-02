@@ -8,7 +8,8 @@ MapGen.Terrain.Cover = MapGen.Terrain.Cover || {};
             return false;
 
         return pContext.Profile.TerrainType === Terrain.Types.Jungle ||
-            pContext.Profile.TerrainType === Terrain.Types.Ice;
+            pContext.Profile.TerrainType === Terrain.Types.Ice ||
+            !!pContext.Profile.TilesetGame;
     };
 
     pJungle.TacticalCoverDensity = function(pContext) {

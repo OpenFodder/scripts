@@ -683,6 +683,8 @@ MapGen.Metrics = {
 
         if(!MapGen.Layers.Get(layers.blocked, pX, pY, 0))
             return false;
+        if(MapGen.Layers.Get(layers.roomWall, pX, pY, 0))
+            return false;
         // Live collision marks deep water blocked too; it is not forest.
         if(MapGen.Layers.Get(layers.water, pX, pY, 0))
             return false;

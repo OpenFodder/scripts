@@ -11,7 +11,7 @@ MapGen.Layout.Rivers = {
 
     Policy: function(pContext) {
         if(MapGen.Terrain && MapGen.Terrain.TileCatalog && MapGen.Terrain.TileCatalog.WaterPolicyForTerrain)
-            return MapGen.Terrain.TileCatalog.WaterPolicyForTerrain(pContext.Profile.TerrainType);
+            return MapGen.Terrain.TileCatalog.WaterPolicyForTerrain(pContext.Profile.TerrainType, pContext.Profile);
 
         return {
             rivers: true,
@@ -23,7 +23,7 @@ MapGen.Layout.Rivers = {
 
     SupportsFeature: function(pContext, pFeature) {
         if(MapGen.Terrain && MapGen.Terrain.TileCatalog && MapGen.Terrain.TileCatalog.SupportsWaterFeature)
-            return MapGen.Terrain.TileCatalog.SupportsWaterFeature(pContext.Profile.TerrainType, pFeature);
+            return MapGen.Terrain.TileCatalog.SupportsWaterFeature(pContext.Profile.TerrainType, pFeature, pContext.Profile);
 
         return true;
     },
@@ -67,7 +67,7 @@ MapGen.Layout.Rivers = {
         if(MapGen.Terrain && MapGen.Terrain.TileCatalog && MapGen.Terrain.TileCatalog.MaxWaterCoverage)
             cap = MapGen.Terrain.TileCatalog.MaxWaterCoverage(profile.TerrainType, profile.MaxWaterCoverage, profile);
         var fraction = Number(cap);
-        if(isNaN(fraction) || fraction <= 0)
+        if(isNaN(fraction) || fraction < 0)
             fraction = 0.6;
         return Math.floor(pContext.Width * pContext.Height * fraction);
     },
@@ -429,6 +429,7 @@ MapGen.Layout.Rivers = {
                 width: width,
                 points: [],
                 kind: "river",
+                crossingAxis: pContext.Profile.RiverAxis ? (horizontal ? "vertical" : "horizontal") : null,
                 branchPlanned: branchPlanned
             };
 
@@ -456,8 +457,108 @@ MapGen.Layout.Rivers = {
         var retracted = this.EdgeFuzz(pContext);
         this.SmoothPinchesOnly(pContext, retracted);
         this.RepairBankProfile(pContext);
+        if(pContext.Profile.PreserveMainRiver)
+            this.ReserveMainRiver(pContext, firstRiver);
 
         return firstRiver;
+    },
+
+    ReserveMainRiver: function(c, river) {
+        if(!river || !river.points.length)
+            return;
+        var layers = c.Layers;
+        var channel = MapGen.Layers.Create(c.Width, c.Height, 0);
+        var corridor = MapGen.Layers.Create(c.Width, c.Height, 0);
+        for(var i = 0; i < river.points.length; ++i) {
+            var p = river.points[i];
+            MapGen.Layers.StampDisc(channel, p.x, p.y, 1, 1);
+            MapGen.Layers.StampDisc(corridor, p.x, p.y, Math.max(2, river.width), 1);
+        }
+        for(var x = 0; x < c.Width; ++x)
+            for(var y = 0; y < c.Height; ++y)
+                if(!layers.water[x][y])
+                    channel[x][y] = 0;
+        for(var j = 0; j < river.points.length; ++j) {
+            var center = river.points[j];
+            if(layers.water[center.x][center.y])
+                channel[center.x][center.y] = 2;
+            if(j === 0)
+                continue;
+            var previous = river.points[j - 1];
+            if(Math.abs(previous.x - center.x) !== 1 || Math.abs(previous.y - center.y) !== 1)
+                continue;
+            // Both bank tiles may have dry centres where the planned spine
+            // takes a diagonal step. Keep a wet corner between the samples.
+            if(layers.water[center.x][previous.y])
+                channel[center.x][previous.y] = 2;
+            else if(layers.water[previous.x][center.y])
+                channel[previous.x][center.y] = 2;
+        }
+        layers.riverChannel = channel;
+        this.MarkConnectedRiverBody(c, river, corridor);
+    },
+
+    MarkConnectedRiverBody: function(c, river, corridor) {
+        var first = river.points[0], last = river.points[river.points.length - 1];
+        var start = first.y * c.Width + first.x, end = last.y * c.Width + last.x;
+        var water = c.Layers.water;
+        if(!water[first.x][first.y] || !water[last.x][last.y])
+            return;
+        var from = new Int32Array(c.Width * c.Height);
+        var queue = [start];
+        var dx = [1, 0, -1, 0], dy = [0, 1, 0, -1];
+        from[start] = start + 1;
+        for(var i = 0; i < queue.length && !from[end]; ++i) {
+            var cell = queue[i], x = cell % c.Width, y = Math.floor(cell / c.Width);
+            for(var d = 0; d < 4; ++d) {
+                var nx = x + dx[d], ny = y + dy[d], next = ny * c.Width + nx;
+                if(!MapGen.Layers.Get(corridor, nx, ny, 0) || !water[nx][ny] || from[next])
+                    continue;
+                from[next] = cell + 1;
+                queue.push(next);
+            }
+        }
+        if(!from[end])
+            return;
+        var body = c.Layers.riverChannel;
+        for(var position = end; position !== start; position = from[position] - 1)
+            body[position % c.Width][Math.floor(position / c.Width)] = 2;
+        body[first.x][first.y] = 2;
+    },
+
+    RecordChannelState: function(c, stage) {
+        var rivers = c.Rivers || [];
+        var get = MapGen.Layers.Get;
+        var state = [];
+        for(var i = 0; i < rivers.length; ++i) {
+            var river = rivers[i];
+            if(river.kind !== "river" || !river.points.length)
+                continue;
+            var wet = 0, spans = 0, dryRun = 0, longestDry = 0, lastWet = false;
+            for(var j = 0; j < river.points.length; ++j) {
+                var p = river.points[j];
+                var water = !!get(c.Layers.water, p.x, p.y, 0);
+                if(water) {
+                    ++wet;
+                    if(!lastWet)
+                        ++spans;
+                    dryRun = 0;
+                } else {
+                    longestDry = Math.max(longestDry, ++dryRun);
+                }
+                lastWet = water;
+            }
+            var summary = {points:river.points.length, wet:wet, spans:spans,
+                longestDry:longestDry, start:river.points[0],
+                end:river.points[river.points.length - 1]};
+            if(stage === "Validated")
+                summary.centerline = river.points;
+            state.push(summary);
+        }
+        if(state.length) {
+            c.RiverChannelStates = c.RiverChannelStates || {};
+            c.RiverChannelStates[stage] = state;
+        }
     },
 
     // Named river-crossing compositions must retain the authored channel after
@@ -985,7 +1086,7 @@ MapGen.Layout.Rivers = {
     ShouldBuildStream: function(pContext) {
         var profile = pContext.Profile;
 
-        if(!this.SupportsFeature(pContext, "rivers"))
+        if(!this.SupportsFeature(pContext, "rivers") || !this.SupportsFeature(pContext, "streams"))
             return false;
 
         if(!profile.MaxStreamCount || profile.MaxStreamCount < 1)
@@ -1133,6 +1234,18 @@ MapGen.Layout.Rivers = {
         var throatSigma = 0.05;
         var swellT  = 0.20 + (((riverHash >>> 4) % 1000) / 1000) * 0.20;
         var throatT = 0.45 + (((riverHash >>> 8) % 1000) / 1000) * 0.25;
+        if(profile.RiverFloodBasin) {
+            // Widen one reach into a wetland and keep the opposite reach
+            // narrow enough for the existing masonry crossing vocabulary.
+            if(riverHash & 1) {
+                swellT = 1 - swellT;
+                throatT = 1 - throatT;
+            }
+            var wideBasin = pContext.Width * pContext.Height >= 2400;
+            swellSigma = wideBasin ? 0.15 : 0.10;
+            swellAmp = Math.max(2, Math.min(pContext.Width, pContext.Height) *
+                (wideBasin ? 0.23 : 0.15) / baseWidth);
+        }
         pRiver.swellT = swellT;
         pRiver.throatT = throatT;
 
@@ -1366,7 +1479,9 @@ MapGen.Layout.Rivers = {
                 radius: pRiver.width + 1,
                 length: Math.max(3, (pRiver.width * 2) + 2),
                 halfWidth: 1,
-                axis: Math.abs(pRiver.end.x - pRiver.start.x) > Math.abs(pRiver.end.y - pRiver.start.y) ? "vertical" : "horizontal",
+                axis: pRiver.crossingAxis ||
+                    (Math.abs(pRiver.end.x - pRiver.start.x) > Math.abs(pRiver.end.y - pRiver.start.y) ?
+                        "vertical" : "horizontal"),
                 role: "river_crossing",
                 surface: "ford"
             };

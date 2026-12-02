@@ -59,12 +59,8 @@ MapGen.Layout = MapGen.Layout || {};
             R.Rect(c, expanded(candidate.rect, Math.max(2, candidate.waterClearance)), R.BUFFER);
             R.Rect(c, candidate.clearance, R.CLEAR);
             R.Rect(c, candidate.rect, R.CLEAR | R.FLOOR);
-            var fence = candidate.fenceCells || [];
-            for(var fi = 0; fi < fence.length; ++fi) {
-                var cell = fence[fi];
-                R.Rect(c,{minX:cell.x-1,minY:cell.y-1,maxX:cell.x+1,maxY:cell.y+1},R.CLEAR | R.DRY);
-                R.Rect(c,{minX:cell.x,minY:cell.y,maxX:cell.x,maxY:cell.y},R.DETAIL);
-            }
+            if(candidate.fenceCells)
+                MapGen.Layout.SettlementDetails.ReserveDetail(c, candidate.fenceCells);
             c.Paths.push({role : "planned_structure_access", radius : 0, points : candidate.accessPath});
             for(var pi = 0; pi < candidate.accessPath.length; ++pi) {
                 var p = candidate.accessPath[pi];
@@ -198,7 +194,7 @@ MapGen.Layout = MapGen.Layout || {};
         }
         MapGen.Layout.SceneClearings.Apply(c);
         MapGen.Layout.SettlementTerrain.Build(c, g);
-        MapGen.Layout.SettlementDetails.Plan(c);
+        MapGen.Layout.SettlementDetails.Plan(c, g);
         R.Apply(c);
         R.AuthorIntent(c);
         MapGen.Layout.TerrainSpace.Build(c);

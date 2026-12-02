@@ -443,9 +443,10 @@ MapGen.Grammar.Objectives = {
         var doors = [];
         var roofs = [];
         var index;
-        var beachBuildingTarget = Number(
-            pContext.Profile && pContext.Profile.GrammarBeachBuildingTarget
-        );
+        var profile = pContext.Profile || {};
+        var isBeach = profile.TargetPackProfile === "grammar_beach";
+        var buildingTarget = Number(isBeach ?
+            profile.GrammarBeachBuildingTarget : profile.GrammarStandaloneBuildingTarget);
         var standaloneLimit = Math.max(4, Math.min(
             8,
             Math.floor(Number(
@@ -456,10 +457,8 @@ MapGen.Grammar.Objectives = {
         doorCount = Math.max(1, Math.min(standaloneLimit, doorCount));
         roofCount = Math.max(0, Math.min(standaloneLimit, roofCount));
 
-        if(pContext.Profile &&
-            pContext.Profile.TargetPackProfile === "grammar_beach" &&
-            isFinite(beachBuildingTarget)) {
-            doorCount = Math.max(1, Math.min(standaloneLimit, Math.floor(beachBuildingTarget)));
+        if(isFinite(buildingTarget)) {
+            doorCount = Math.max(1, Math.min(standaloneLimit, Math.floor(buildingTarget)));
             roofCount = doorCount;
         }
 
@@ -472,7 +471,7 @@ MapGen.Grammar.Objectives = {
                 spriteType: 20,
                 spriteName: "BuildingDoor",
                 point: point,
-                source: "standalone_beach_objective_doors"
+                source: isBeach ? "standalone_beach_objective_doors" : "standalone_objective_doors"
             });
         }
 
@@ -488,7 +487,7 @@ MapGen.Grammar.Objectives = {
                     x: this.Clamp(door.point.x + ((index % 2) ? 2 : -2), 2, pContext.Width - 3),
                     y: this.Clamp(door.point.y - 2, 2, pContext.Height - 3)
                 },
-                source: "standalone_beach_building_roofs"
+                source: isBeach ? "standalone_beach_building_roofs" : "standalone_building_roofs"
             });
         }
 

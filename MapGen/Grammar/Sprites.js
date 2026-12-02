@@ -863,6 +863,8 @@ MapGen.Grammar.Sprites = {
         // made expensive side branches terminate at a lone soldier.
         var areaFloor = mapArea >= 10000 ? 9 : Math.max(3, Math.min(8,
             Math.round(mapArea / 1700)));
+        if(pContext.Profile.TilesetGame)
+            areaFloor = Math.max(5, Math.min(11, 4 + Math.round(mapArea / 1200)));
         count = Math.max(count, areaFloor);
 
         if(this.IsBeachProfile(pContext)) {

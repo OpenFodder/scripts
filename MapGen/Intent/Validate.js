@@ -356,6 +356,17 @@ MapGen.Intent = MapGen.Intent || {};
             return { ok: false, reason: "rendered_cliff_synthesis_missing" };
         }
 
+        var count = pContext.IntentCliffSynthesis.bands;
+        if(count) {
+            var first = pContext.Cliffs.length - count;
+            if(first < 0)
+                return {ok:false, reason:"rendered_cliff_band_count"};
+            for(var band = first; band < pContext.Cliffs.length; ++band) {
+                var result = renderedCliffRecordIntegrity(pIntentMap, pRenderedMap, pContext.Cliffs[band], true, true);
+                if(!result.ok) return result;
+            }
+            return {ok:true};
+        }
         var record = null;
         for(var ri = pContext.Cliffs.length - 1; ri >= 0; --ri) {
             if(pContext.Cliffs[ri] && pContext.Cliffs[ri].kind === "cliff_band") {
@@ -365,7 +376,12 @@ MapGen.Intent = MapGen.Intent || {};
         }
         if(!record)
             return { ok: false, reason: "rendered_cliff_record_missing" };
+        return renderedCliffRecordIntegrity(pIntentMap, pRenderedMap, record, pContext.IntentCliffSynthesis.stairs);
+    }
 
+    function renderedCliffRecordIntegrity(pIntentMap, pRenderedMap, record, expectStairs, fullWidth) {
+        if(fullWidth && record.columns.length !== pIntentMap.width)
+            return {ok:false, reason:"rendered_cliff_band_width"};
         // Corner terraces must leave the map through a complete cliff face,
         // not merely touch the perpendicular edge with their leading cell.
         // The retail ice corpus normally has 3-5 cliff cells along an edge;
@@ -554,13 +570,11 @@ MapGen.Intent = MapGen.Intent || {};
                 if(pIntentMap.width - 1 - tx >= terminalWidth)
                     terminalXs.push(pIntentMap.width - 1 - tx);
             }
-            var terminalRows = [
-                record.topRowY - 3,
-                record.topRowY - 2,
-                record.bandY + 2,
-                record.bandY + 3
-            ];
             for(var ex = 0; ex < terminalXs.length; ++ex) {
+                var terminalX = terminalXs[ex];
+                var terminalTop = fullWidth ? record.columns[terminalX].topRowY : record.topRowY;
+                var terminalBottom = fullWidth ? terminalTop + record.stampHeight - 1 : record.bandY;
+                var terminalRows = [terminalTop - 3, terminalTop - 2, terminalBottom + 2, terminalBottom + 3];
                 for(var er = 0; er < terminalRows.length; ++er) {
                     var edgeY = terminalRows[er];
                     if(edgeY < 0 || edgeY >= pIntentMap.height)
@@ -589,7 +603,7 @@ MapGen.Intent = MapGen.Intent || {};
         }
 
         var stairs = record.stairs;
-        if(pContext.IntentCliffSynthesis.stairs) {
+        if(expectStairs) {
             if(!stairs || !cliff || !cliff.Stairs)
                 return { ok: false, reason: "rendered_cliff_stairs_missing" };
 

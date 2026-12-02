@@ -5,26 +5,58 @@ MapGen.Intent = MapGen.Intent || {};
 // routes after terrain, leaving water intact except at bounded crossings.
 (function(I) {
     I.RegionalTerrain = {
+        PlanIceTiers: function(c) {
+            var W = c.Width, H = c.Height, composition = c.Profile.VisualComposition;
+            if(!c.Profile.RegionalIceCliff || W < 44 || H < 76 ||
+                (composition !== "cliff_country" && composition !== "lake_terraces"))
+                return null;
+            // A second face needs either a large canvas or a long portrait
+            // map with depth for sites and encounters between the stairways.
+            if(W * H < 6000 && H < 88) return null;
+            var hash = MapGen.Random.HashTile(c.Seed,W,H,19541);
+            if((W * H >= 6000 ? hash : hash >>> 8) % 3 === 0) return null;
+            var stagger = hash & 8 ? 1 : -1;
+            var shift = 0.10 + (hash >>> 8) % 61 / 1000;
+            var bands = [];
+            for(var i = 0; i < 2; ++i) {
+                var top = i === 0 ? Math.round(H * 0.25) : Math.round(H * 0.71);
+                var x = Math.round(W * (0.5 + (i === 0 ? stagger : -stagger) * shift));
+                var shape = [ "rising", "falling", "ridge", "valley" ][(hash >>> (12+i*2))%4];
+                var course = I.CliffCourse.Regional(c, top, x, false, {shape:shape,amplitude:3 + (hash >>> (18+i*2))%3});
+                if(!course) return null;
+                bands.push({top:course.top,course:course,crossing:{x:x + 1,y:course.top + 2}});
+            }
+            var north = bands[0].course, south = bands[1].course;
+            return {bands:bands,regions:[
+                {x:2,y:2,w:W-4,h:north.min-6},
+                {x:2,y:north.max+8,w:W-4,h:south.min-north.max-12},
+                {x:2,y:south.max+8,w:W-4,h:H-south.max-10}]};
+        },
+
         PlanIceCliff: function(c) {
             var W = c.Width, H = c.Height;
             var hash = MapGen.Random.HashTile(c.Seed, 31, 67, 19501);
             if(c.Profile.RegionalIceCliff === false) return null;
             var required = c.Profile.RegionalIceCliff === true;
-            if(W < (required ? 40 : 56) || H < (required ? 48 : 72) ||
+            var compact = required && H >= 44 && H < 48;
+            if(W < (required ? 40 : 56) || (!compact && H < (required ? 48 : 72)) ||
                 !required && (hash >>> 8) % 3 === 0) return null;
-            var top = Math.max(22, Math.min(H - 26, Math.round(H * (hash % 2 ? 0.32 : 0.64))));
+            var top = compact ? Math.floor(H * 0.45) :
+                Math.max(22, Math.min(H - 26, Math.round(H * (hash % 2 ? 0.32 : 0.64))));
             var cross = Math.max(8, Math.min(W - 11, Math.round(W * (0.25 + (hash % 501) / 1000))));
-            var course = I.CliffCourse.Regional(c, top, cross);
+            var course = I.CliffCourse.Regional(c, top, cross, compact);
             if(course) top = course.top;
-            var north = course ? course.min : top, south = course ? course.max : top;
+            // Compact slopes stay close enough to the stair landing that
+            // district centers can use the full depth of either terrace.
+            var north = course && !compact ? course.min : top, south = course && !compact ? course.max : top;
             // Partition settlements around the reserved face, so forest
             // fields, anchors and building targets agree from the outset.
-            return {top:top, course:course, crossing:{x:cross + 1,y:top + 2}, regions:[
+            return {top:top, course:course, compact:compact, crossing:{x:cross + 1,y:top + 2}, regions:[
                 {x:2,y:2,w:W - 4,h:north - 6},
                 {x:2,y:south + 8,w:W - 4,h:H - south - 10}]};
         },
 
-        IceCliff: function(map, plan) {
+        IceCliff: function(map, plan, bandIndex) {
             if(!plan) return null;
             var W = map.width, H = map.height, T = I.Terrain, M = I.Movement;
             var top = plan.top, cross = plan.crossing.x - 1;
@@ -40,12 +72,14 @@ MapGen.Intent = MapGen.Intent || {};
                     map.owner[at] = face && !stair ? I.Owner.CLIFF : I.Owner.OPEN;
                 }
             }
-            var cliff = {id:"regional.cliff", kind:"cliff", axis:plan.course ? "stepped" : "horizontal",
+            var suffix = bandIndex === undefined ? "" : "." + bandIndex;
+            var cliff = {id:"regional.cliff" + suffix, kind:"cliff", axis:plan.course ? "stepped" : "horizontal",
                 topRowY:plan.top, bandY:plan.top + 3, stampHeight:4, waterClearance:3,
                 terminalLandingWidth:5, terminalMaxClearance:7, cells:W * 4 - 12};
             if(plan.course) cliff.columns = plan.course.columns;
+            if(suffix) cliff.stairOrigin = {x:cross,topY:plan.top};
             map.regions.push(cliff);
-            map.regions.push({id:"regional.stairs", kind:"crossing", at:{x:cross,y:plan.top + 2}, width:3, cells:12});
+            map.regions.push({id:"regional.stairs" + suffix, kind:"crossing", at:{x:cross,y:plan.top + 2}, width:3, cells:12});
             return {top:plan.top, crossing:plan.crossing, shape:plan.course ? plan.course.shape : "flat"};
         },
 

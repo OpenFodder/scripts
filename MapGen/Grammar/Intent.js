@@ -548,10 +548,12 @@ MapGen.Grammar.Intent = {
         var isBeach = targetProfileName === "grammar_beach";
         var isIce = targetProfileName === "grammar_ice";
         var isJungle = targetProfileName === "grammar_jungle" || profileName === "grammar_jungle";
+        var standalone = pProfile && pProfile.GrammarStandaloneBuildingTarget;
 
         return {
-            allowStructureCompounds: !isBeach,
-            compoundMode: isBeach ? "standalone_beach_objectives" : "profile_targeted",
+            allowStructureCompounds: !isBeach && !standalone,
+            compoundMode: isBeach ? "standalone_beach_objectives" :
+                standalone ? "standalone_objectives" : "profile_targeted",
             allowBeachTerrain: isBeach,
             allowJungleStructures: !isBeach,
             allowIceOnlyMobility: isIce,

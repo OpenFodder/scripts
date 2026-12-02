@@ -131,8 +131,13 @@ MapGen.Layout.SceneForests = {
         // rather than stretching a pair of groves across several screens.
         var desired = Math.ceil(N*Math.min(0.48,p.TreeCoverage+0.04)), placed = 0;
         var open = p.VisualComposition === "open_woods", broken = p.VisualComposition === "broken_woods";
+        var beach = p.Name === "grammar_beach";
+        var openStandLimit = (beach ? 5 : 3) + Math.floor(N / 6000);
         for(var trial = 0; trial < 640 && placed < desired; ++trial) {
-            if(open && bodies.length >= 3+Math.floor(N/6000)) break;
+            // A deep shore and its reserved approaches can leave room for
+            // several small stands but few large ones. Keep fitting stands
+            // when the nominal count would leave Beach nearly bare.
+            if(open && bodies.length >= openStandLimit && (!beach || placed >= N * 0.18)) break;
             var index = sources[random.Int(0,sources.length-1)], shape = library[index];
             var rotation = random.Int(0,3), flip = random.Chance(0.5);
             // Ice smoothing needs an interior behind its canopy and trunks.
@@ -142,6 +147,8 @@ MapGen.Layout.SceneForests = {
             var sizeClass = broken ? (trial%7 === 0 ? 2 : trial%2) : trial < 16 ? 2 : trial%3;
             var span = sizeClass === 2 ? random.Float(24,36) :
                 sizeClass === 1 ? random.Float(15,23) : random.Float(9,14);
+            var smallStand = beach && open && trial >= 240 && sizeClass === 0;
+            if(smallStand) span = random.Float(6,10);
             var scale = Math.max(ice ? 1 : 0.9,span/Math.max(shape.width,shape.height));
             var sourceW = Math.round(shape.width*scale), sourceH = Math.round(shape.height*scale);
             var sw = rotation%2 ? sourceH : sourceW, sh = rotation%2 ? sourceW : sourceH;
@@ -170,7 +177,7 @@ MapGen.Layout.SceneForests = {
                 if(!eligible[at]) ++blocked;
                 else { cells.push(at); if(spacing[at]) adjacent = true; }
             }
-            if(blocked > total*0.20 || adjacent || cells.length < 20) continue;
+            if(blocked > total*0.20 || adjacent || cells.length < (smallStand ? 12 : 20)) continue;
             if(cells.length > (desired-placed)*1.15) continue;
             for(var ci = 0; ci < cells.length; ++ci) {
                 var cell = cells[ci], cx = cell%W, cy = Math.floor(cell/W);

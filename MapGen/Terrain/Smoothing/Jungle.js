@@ -82,7 +82,9 @@ MapGen.Terrain.Smoothing.Jungle = {
     TileSetForCell: function(pContext, pCell, pPalette) {
         if(this.UsesSub1ExplicitWaterTiles(pContext)) {
             if(pCell === this.Chars.water)
-                return [297, 298, 316, 317];
+                // The retail sub1 maps use 297/298 together in open water.
+                // Shore and bridge passes still choose the local edge artwork.
+                return this.IsGrammarBeachProfile(pContext) ? [297, 298] : [297, 298, 316, 317];
             if(pCell === this.Chars.beach)
                 return [256, 257];
             if(pCell === this.Chars.bank)
@@ -945,6 +947,44 @@ MapGen.Terrain.Smoothing.Jungle = {
             MapGen.Layers.Get(pContext.Layers.water, pX, pY, 0) ||
             MapGen.Layers.Get(pContext.Layers.coast, pX, pY, 0) ||
             this.IsOccupiedForTree(pContext, pX, pY);
+    },
+
+    CommitBrushThickets: function(c) {
+        if(!c.Profile.NaturalJungleGround || c.Profile.AtlasRules || c.Profile.TilesetGame === 2 ||
+            MapGen.Context.IsMultiplayer(c) || !MapGen.JungleBrushAdjacency ||
+            !c.RenderedMap || !c.RenderedMap.Chars)
+            return 0;
+        var chars = c.RenderedMap.Chars;
+        var rules = MapGen.JungleBrushAdjacency[Number(c.Profile.TerrainTypeSub) === 1 ? "sub1" : "sub0"];
+        var edge = rules.edges, hash = MapGen.Random.HashTile, cover = MapGen.Terrain.Cover;
+        var scale = 7 + hash(c.Seed, 0, 0, 29711) % 8;
+        var threshold = 0.27 + hash(c.Seed, 0, 0, 29713) / 4294967296 * 0.19;
+        var painted = 0;
+        // The layout already reserved these woods before routing. Work inside
+        // that cover and require identical full-tile collision plus all four
+        // campaign joins, including any tile previously chosen by this pass.
+        for(var y = 1; y < c.Height - 1; ++y) {
+            for(var x = 1; x < c.Width - 1; ++x) {
+                if(chars[x][y] !== this.Chars.tree || this.IsTreeTileProtected(c, x, y))
+                    continue;
+                var current = c.Map.TileGet(x, y);
+                if(rules.solid.indexOf(current) < 0 || rules.brush.indexOf(current) >= 0 ||
+                    cover.ValueNoise(c, x, y, scale, 29717) < threshold)
+                    continue;
+                var mask = edge[0][c.Map.TileGet(x, y - 1) & 511] & edge[1][c.Map.TileGet(x + 1, y) & 511] &
+                    edge[2][c.Map.TileGet(x, y + 1) & 511] & edge[3][c.Map.TileGet(x - 1, y) & 511];
+                if(!mask)
+                    continue;
+                var choices = [];
+                for(var i = 0; i < rules.brush.length; ++i)
+                    if(mask & (1 << i)) choices.push(rules.brush[i]);
+                var tile = choices[hash(c.Seed, x, y, 29719) % choices.length];
+                c.Map.TileSet(x, y, tile);
+                c.RenderedMap.Tiles[x][y] = tile;
+                ++painted;
+            }
+        }
+        return painted;
     },
 
     OverlayProtectedTiles: function(pContext, pTiles) {

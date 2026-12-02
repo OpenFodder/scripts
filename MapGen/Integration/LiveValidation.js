@@ -1461,6 +1461,12 @@ MapGen.Integration = MapGen.Integration || {};
     pIntegration.ValidateSandyCoastline = function(c, report, tileAt) {
         if(!c || !c.Profile.RequireSandyCoastline)
             return;
+        if(MapGen.Grammar.UsesRegionalBeachChannel(c)) {
+            if(!c.GrammarLiveTerrain || c.GrammarLiveTerrain.beachTemplate !== "mapm6_bridge_channel" ||
+                !c.Bridges || !c.Bridges.length)
+                this.LiveFail(report, "beach_channel_bridge_missing");
+            return;
+        }
         var beach = MapGen.Terrain.Smoothing.Jungle.Sub1EdgeData().beach;
         var sand = 0, shore = 0, edgeWater = 0;
         for(var x = 0; x < c.Width; ++x) {
@@ -1485,6 +1491,7 @@ MapGen.Integration = MapGen.Integration || {};
 
     pIntegration.ValidateMaterializedCampaign = function(pExpected) {
         var expected = pExpected || {};
+        var context = Session.MapGenContext;
         var report = this.CreateLiveValidationReport("campaign");
         var enemyBuildingCount = Session.getEnemyBuildings ? Session.getEnemyBuildings().length : 0;
         var totalStructureCount = Session.TotalStructures ? Session.TotalStructures() : 0;
@@ -1529,6 +1536,41 @@ MapGen.Integration = MapGen.Integration || {};
         }
 
         this.ValidateEscortObjectives(report);
+        var town = context && context.TownPlan;
+        if(town) {
+            for(var junction = 0; junction < town.intersections.length; ++junction) {
+                var point = town.intersections[junction];
+                var intact = true;
+                for(var jy = point.y - 1; intact && jy <= point.y + 2; ++jy) {
+                    for(var jx = point.x - 1; jx <= point.x + 2; ++jx) {
+                        var tile = context.Layers.townTiles[jx][jy];
+                        if(tile < 0 || (Map.TileGet(jx, jy) & 0x1FF) !== tile) {
+                            intact = false;
+                            break;
+                        }
+                    }
+                }
+                if(!intact)
+                    this.LiveFail(report, "town_junction_tile_missing:" + junction);
+                this.ValidateReachablePosition(report, "town_junction_" + junction, SpriteTypes.Player,
+                    Session.HumanPosition, new cPosition(point.x * 16 + 8, point.y * 16 + 8));
+            }
+        }
+        var rooms = context && context.RouteRooms || [];
+        for(var roomIndex = 0; roomIndex < rooms.length; ++roomIndex) {
+            var room = rooms[roomIndex];
+            var floor = room.floorPoint;
+            if(!floor)
+                continue;
+            var position = new cPosition(floor.x * 16 + 8, floor.y * 16 + 8);
+            this.ValidateReachablePosition(report, "route_room_" + roomIndex,
+                SpriteTypes.Player, Session.HumanPosition, position);
+            for(var doorIndex = 0; doorIndex < room.doors.length; ++doorIndex) {
+                var door = room.doors[doorIndex];
+                this.ValidateReachablePosition(report, "route_room_" + roomIndex + "_door_" + doorIndex,
+                    SpriteTypes.Player, position, new cPosition(door.x * 16 + 8, door.y * 16 + 8));
+            }
+        }
         this.ValidateLiveCliffTransitHelicopter(report);
         this.ValidateDestroyBuildingObjectiveSupport(report, expected);
         this.ValidateLivePickupMapUse(report);
@@ -1538,6 +1580,20 @@ MapGen.Integration = MapGen.Integration || {};
         this.ValidateLiveEncounterRegions(report);
         this.ValidateLiveGameplayTopology(report);
         this.ValidateLiveGameplayUtilization(report);
+        var iceTerrain = context && context.IntentStyleContract;
+        if(iceTerrain && iceTerrain.cliff && Session.HumanPosition && context.Profile.RegionalIceCliff === true) {
+            var spawnTile = this.PositionToTile(Session.HumanPosition);
+            var cliffBands = iceTerrain.cliffBands || [iceTerrain.cliff];
+            for(var band = 0; band < cliffBands.length; ++band) {
+                var iceCliff = cliffBands[band], stair = iceCliff.crossing;
+                var farApron = {x:stair.x, y:iceCliff.top + (spawnTile.y < iceCliff.top ? 6 : -2)};
+                var dryPath = MapGen.Validate.ShortestDryPath(context, spawnTile, farApron);
+                if(!dryPath || !dryPath.some(function(point) {
+                    return point.y === stair.y && Math.abs(point.x - stair.x) <= 1;
+                }))
+                    this.LiveFail(report, "ice_terrace_stairs_no_dry_route");
+            }
+        }
         this.ValidateSandyCoastline(Session.MapGenContext, report, function(x, y) { return Map.TileGet(x, y); });
 
         return this.FinishLiveValidation(report);

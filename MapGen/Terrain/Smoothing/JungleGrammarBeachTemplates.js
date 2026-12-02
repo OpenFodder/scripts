@@ -262,6 +262,7 @@ MapGen.Terrain.Smoothing.Jungle = MapGen.Terrain.Smoothing.Jungle || {};
         var layers = pContext.Layers || {};
         var topByX = live.beachChannelTopByX || null;
         var bottomByX = live.beachChannelBottomByX || null;
+        var island = live.beachChannelIsland;
         var changed = 0;
 
         function isProtected(pX, pY) {
@@ -283,6 +284,10 @@ MapGen.Terrain.Smoothing.Jungle = MapGen.Terrain.Smoothing.Jungle || {};
             var clearTop = bankYAt(topByX, live.beachChannelTop, clearX, -2);
             var clearBottom = bankYAt(bottomByX, live.beachChannelBottom, clearX, 2);
             for(var clearY = Math.max(0, clearTop); clearY <= Math.min(pContext.Height - 1, clearBottom); ++clearY) {
+                // The outer bank painter does not own the island shoreline.
+                if(island && clearX >= island.x - 1 && clearX <= island.x + island.width &&
+                    clearY >= island.y - 1 && clearY <= island.y + island.height)
+                    continue;
                 var current = MapGen.Layers.Get(pTiles, clearX, clearY, -1);
                 var record = riverTiles[String(current)];
                 if(!record || isProtected(clearX, clearY))

@@ -45,9 +45,7 @@ MapGen.Terrain.Build = function(pContext) {
 
     // Bridges run after Plateau/Cliffs (so cliff footprints are reserved)
     // and before Jungle.Build (so the keepClear bridge stamps survive the
-    // tree pass). Bridges only stamp where pContext.Crossings already
-    // recorded a vertical-axis crossing — biomes/profiles without crossings
-    // or without bridge data fall through cleanly.
+    // tree pass). The active atlas supplies the allowed crossing orientations.
     if(MapGen.Features && MapGen.Features.Bridges)
         MapGen.Features.Bridges.Build(pContext);
 
@@ -59,6 +57,9 @@ MapGen.Terrain.Build = function(pContext) {
         return pContext;
     }
     MapGen.Terrain.Cover.Build(pContext);
+    MapGen.Layout.AtlasLandmarks.Build(pContext);
+    MapGen.Layout.Town.Build(pContext);
+    MapGen.Layout.RouteScenes.ApplyRooms(pContext);
     MapGen.Layout.GameplayPlan.FinishTerrain(pContext);
 
     // Architecture v3: the cliff footprint no longer needs re-stamping after the

@@ -145,6 +145,7 @@ MapGen.Layout = MapGen.Layout || {};
                 MapGen.Features.PlateauCliffs.Build(pContext);
         }
 
+        MapGen.Layout.AtlasLandmarks.BuildBeforeSites(pContext);
         planSites(pContext);
         if(MapGen.Layout.DefensiveLines)
             MapGen.Layout.DefensiveLines.Build(pContext);

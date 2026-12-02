@@ -12,7 +12,7 @@ MapGen.Layout.Coast = {
             var catalog = MapGen.Terrain.TileCatalog;
             var supportsCoast = catalog.SupportsWaterFeatureForProfile ?
                 catalog.SupportsWaterFeatureForProfile(profile, "coasts") :
-                catalog.SupportsWaterFeature(profile.TerrainType, "coasts");
+                catalog.SupportsWaterFeature(profile.TerrainType, "coasts", profile);
 
             if(!supportsCoast)
                 return false;

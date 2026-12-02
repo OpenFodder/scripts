@@ -48,15 +48,24 @@ MapGen.Grammar = MapGen.Grammar || {};
             bounds.minY = Math.min(bounds.minY, y); bounds.maxY = Math.max(bounds.maxY, y);
         }
         var previous = 0, start = -Math.floor(length / 2);
+        var meander = shape === "meander";
         for(var step = 0; step < length && complete; ++step) {
-            var t = start + step, along = (2 * step / (length - 1)) - 1;
+            var t = start + step, progress = step / (length - 1), along = 2 * progress - 1;
             var bend = shape === "channel" ? 2.5 : shape === "lagoon" ? 1.2 : 0.85;
-            var offset = Math.round(Math.sin(t * 0.35 + phase) * bend);
-            offset = Math.max(previous - 1, Math.min(previous + 1, offset));
+            var offset = Math.round(meander ?
+                Math.sin(progress * Math.PI * 2 + phase) * Math.min(6, length * 0.21) :
+                Math.sin(t * 0.35 + phase) * bend);
+            if(step || !meander)
+                offset = Math.max(previous - 1, Math.min(previous + 1, offset));
             previous = offset;
             // At least three cells across both ends: the atlas has no
             // three-sided water cap. Broad bodies taper into rounded ends.
-            var half = Math.max(1, Math.round(radius * Math.sqrt(Math.max(0, 1 - along * along))));
+            var spread = radius * Math.sqrt(Math.max(0, 1 - along * along));
+            // A wider pool at one bend keeps the channel from reading as a
+            // constant-width ribbon. Both ends taper into the bank art.
+            if(meander)
+                spread += Math.max(0, 1 - Math.abs(progress - 0.67) * 7);
+            var half = Math.max(1, Math.round(spread));
             for(var cross = -half; cross <= half && complete; ++cross)
                 add(vertical ? cx + offset + cross : cx + t,
                     vertical ? cy + t : cy + offset + cross);
@@ -93,12 +102,48 @@ MapGen.Grammar = MapGen.Grammar || {};
         return null;
     }
 
-    function buildBody(c, protectedPoints, room, bodyIndex) {
+    function buildMeander(c, protectedPoints, cache, room) {
+        var hash = MapGen.Random.HashTile, area = c.Width * c.Height;
+        var nominalLength = Math.min(44, Math.max(23, Math.round(28 * Math.sqrt(area / 4096))));
+        var margin = 5;
+        for(var attempt = 0; attempt < 256; ++attempt) {
+            var vertical = hash(c.Seed, attempt, 13, 883) % 2 === 0;
+            var length = Math.floor(nominalLength * (attempt < 64 ? 1 : attempt < 128 ? 0.84 : 0.72));
+            var alongLimit = vertical ? c.Height : c.Width;
+            var acrossLimit = vertical ? c.Width : c.Height;
+            var endMargin = margin + Math.ceil(length / 2);
+            if(length < 18 || alongLimit <= endMargin * 2 || acrossLimit <= margin * 2)
+                continue;
+            var along = endMargin + hash(c.Seed, attempt, 17, 883) % (alongLimit - endMargin * 2);
+            var across = margin + hash(c.Seed, attempt, 19, 883) % (acrossLimit - margin * 2);
+            var x = vertical ? across : along, y = vertical ? along : across;
+            if(!cellFits(c, protectedPoints, cache, x, y))
+                continue;
+            var phase = (hash(c.Seed, attempt, 23, 883) % 6283) / 1000;
+            var radius = attempt < 192 ? 2 : 1;
+            var body = proposal(c, protectedPoints, cache, x, y, vertical, length, radius, phase, "meander");
+            if(body && body.cells.length >= 60 && body.cells.length <= room) {
+                body.axis = vertical ? "vertical" : "horizontal";
+                body.length = length;
+                return body;
+            }
+        }
+        return null;
+    }
+
+    function buildBody(c, protectedPoints, room, bodyIndex, meanderRoom) {
         // Reuse eligibility within this body's search. A new cache after each
         // stamp observes the new water and preserves separation between bodies.
         var cache = new Uint8Array(c.Width * c.Height);
         var hash = MapGen.Random.HashTile;
         var shape = ["pond", "lagoon", "channel"][hash(c.Seed, bodyIndex, 41, 861) % 3];
+        var waterKind = c.Profile.WaterBodyKind;
+        if(bodyIndex === 0 && meanderRoom >= 65 &&
+            (shape === "channel" || waterKind === "meander" || waterKind === "tributaries")) {
+            var meander = buildMeander(c, protectedPoints, cache, meanderRoom);
+            if(meander)
+                return meander;
+        }
         var scale = Math.sqrt(c.Width * c.Height / 4096);
         var length = shape === "pond" ? 6 : shape === "lagoon" ? 10 : 14;
         var stretch = 0.75 + (hash(c.Seed, bodyIndex, 43, 861) % 501) / 1000;
@@ -126,14 +171,17 @@ MapGen.Grammar = MapGen.Grammar || {};
     grammar.FillBeachInteriorWater = function(c) {
         var live = c.GrammarLiveTerrain;
         if(!live || !c.Profile || c.Profile.TargetPackProfile !== "grammar_beach" ||
-            c.Profile.AllowBeachInteriorWater !== true || live.interiorWaterBodies.length) return;
+            c.Profile.AllowBeachInteriorWater !== true || live.interiorWaterBodies.length ||
+            grammar.UsesRegionalBeachChannel(c)) return;
         var area = c.Width * c.Height;
         var count = 1 + MapGen.Random.HashTile(c.Seed, area, 47, 871) %
             (area >= 10000 ? 3 : area >= 6000 ? 2 : 1);
-        var room = Math.min(waterRoom(c), Math.floor(area * 0.03));
+        var waterBudget = waterRoom(c);
+        var room = Math.min(waterBudget, Math.floor(area * 0.03));
+        var meanderRoom = Math.min(waterBudget, Math.floor(area * 0.065));
         var protectedPoints = grammar.ProtectedLiveTerrainPoints(c);
         for(var i = 0; i < count && room >= 10; ++i) {
-            var body = buildBody(c, protectedPoints, room, i);
+            var body = buildBody(c, protectedPoints, room, i, meanderRoom);
             if(!body) continue;
             var waterPoints = [], seen = {};
             for(var p = 0; p < body.cells.length; ++p)
@@ -145,7 +193,12 @@ MapGen.Grammar = MapGen.Grammar || {};
                 center: {x: Math.round((bounds.minX + bounds.maxX) / 2),
                     y: Math.round((bounds.minY + bounds.maxY) / 2)},
                 points: grammar.BuildBeachShorePoints(c, waterPoints), segment: null});
-            live.interiorWaterBodies.push({bounds: bounds, cells: waterPoints.length, shape: body.shape});
+            var recorded = {bounds: bounds, cells: waterPoints.length, shape: body.shape};
+            if(body.shape === "meander") {
+                recorded.axis = body.axis;
+                recorded.length = body.length;
+            }
+            live.interiorWaterBodies.push(recorded);
             live.interiorRole = role;
             live.interiorWaterCells += waterPoints.length;
             for(var w = 0; w < waterPoints.length; ++w) live.waterPoints.push(waterPoints[w]);

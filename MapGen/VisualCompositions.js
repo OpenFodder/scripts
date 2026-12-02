@@ -15,6 +15,14 @@ MapGen.VisualCompositions = {
         else if(landscape === "inland_trails") choices.push("cliff_country", "cliff_country");
         var kind = overrides && typeof overrides.VisualComposition === "string" ?
             overrides.VisualComposition : choices[Math.floor(MapGen.Random.HashTile(seed,83,47,19601)/4294967296 * choices.length)];
+        if(ice && !(overrides && overrides.VisualComposition)) {
+            if(kind === "cliff_country" && MapGen.Random.HashTile(seed, 83, 47, 19623) % 3 !== 0)
+                kind = "lake_terraces";
+            else if((kind === "broken_woods" || kind === "open_woods") &&
+                MapGen.Random.HashTile(seed, 83, 47, 19631) % 2 === 0)
+                kind = "cliff_country";
+        }
+        if(ice) choices.push("lake_terraces");
         if(choices.indexOf(kind) < 0) throw new Error("Unsupported visual composition: " + kind);
         if(landscape === "forest_labyrinth" && !(overrides && overrides.VisualComposition)) kind = "forest_clearings";
         return kind;
@@ -32,10 +40,11 @@ MapGen.VisualCompositions = {
         var waterKinds={forest_clearings:["lakes","lake_chain"],open_woods:["long_basin","inlets","lake_chain"],
             forest_bank:["meander","tributaries"],broken_woods:["lakes","crescent","lake_chain"],
             branching_woods:["tributaries","meander"],forest_heartland:["crescent","lakes"],
-            coastal_shelf:["inlets"],cliff_country:["lakes","long_basin"]};
+            coastal_shelf:["inlets"],cliff_country:["lakes","long_basin"],
+            lake_terraces:["long_basin","lake_chain"]};
         if(waterKinds[kind]) {
             var styleIndex=["forest_clearings","open_woods","forest_bank","broken_woods","branching_woods",
-                "forest_heartland","coastal_shelf","cliff_country"].indexOf(kind);
+                "forest_heartland","coastal_shelf","cliff_country","lake_terraces"].indexOf(kind);
             settings.WaterVariation=styleIndex+1;
             settings.WaterSeed=MapGen.Random.HashTile(seed,styleIndex+1,41,24701);
             var options=waterKinds[kind];
@@ -56,12 +65,15 @@ MapGen.VisualCompositions = {
             settings.ForestBodyCount = 1;
             cover = (ice ? 0.20 : 0.38) + unit(19607) * 0.12;
             settings.GrassPaletteRareWeight = 0.30;
-        } else if(kind === "open_woods" || kind === "coastal_shelf" || kind === "cliff_country") {
+        } else if(kind === "open_woods" || kind === "coastal_shelf" || kind === "cliff_country" || kind === "lake_terraces") {
             settings.ForestShape = "groves";
             settings.ForestBodyCount = 2;
             cover = !ice ? 0.10 + unit(19607) * 0.07 :
-                kind === "cliff_country" ? 0.12 + unit(19607) * 0.06 :
+                kind === "cliff_country" || kind === "lake_terraces" ? 0.12 + unit(19607) * 0.06 :
                 kind === "open_woods" ? 0.06 + unit(19607) * 0.08 : 0.03 + unit(19607) * 0.06;
+            // Retail Beach's full-size missions cover roughly a quarter of
+            // each map in canopy, with broad clearings between the stands.
+            if(beach && kind === "open_woods") cover = 0.22 + unit(19607) * 0.045;
             settings.GrassPaletteRareWeight = 0.45;
         } else if(kind === "forest_bank") {
             settings.ForestShape = "bank";
@@ -78,23 +90,29 @@ MapGen.VisualCompositions = {
         settings.MaxTreeCoverage = Math.min(0.82, cover + 0.15);
         if(!ice) {
             settings.NaturalJungleGround = true;
-            // Original sub0 maps average about six detail tiles per thousand
-            // map cells, including their base palette. Keep the extra pass
-            // sparse; broad terrain shapes provide the visual variation.
             settings.GrassPaletteRareWeight *= 0.08;
-            settings.SurfaceDetailCoverage = 0.001 + unit(19613) * 0.002;
+            // This budget covers only dry, walkable art. The original brush
+            // thickets and wet patches belong to separate collision roles.
+            settings.SurfaceDetailCoverage = (beach ? 0.012 : 0.018) + unit(19613) * 0.012;
             settings.SurfaceDetailStyle = ["meadow", "scrub", "mixed"][Math.floor(unit(19617) * 3)];
         }
         if(beach) {
             settings.RegionalBeachForestCoverage = cover;
             if(kind === "coastal_shelf") settings.MaxWaterCoverage = 0.48;
         }
+        if(name === "grammar_jungle" && (landscape === "lake_basin" || landscape === "forest_labyrinth"))
+            settings.JungleBasinWaterLimit = (kind === "open_woods" ? 0.075 : 0.040) + unit(19611) * 0.035;
         if(ice) {
-            settings.SurfaceDetailCoverage = 0.002 + unit(19613) * 0.003;
+            // Dry districts have room for a larger group of outposts. Keep
+            // the baseline site budget in narrow, wet, and maze layouts.
+            settings.IceDistrictSettlements =
+                kind === "forest_clearings" || kind === "forest_heartland" ||
+                kind === "branching_woods" && unit(19629) < 0.78;
+            settings.SurfaceDetailCoverage = 0.007 + unit(19613) * 0.004;
             settings.SurfaceDetailStyle = "rock_fields";
             settings.ForcedIceLayoutStyle = kind === "forest_maze" ? "ice_tree_maze" : "ice_outpost";
-            settings.RegionalIceCliff = kind === "cliff_country";
-            if(kind === "cliff_country")
+            settings.RegionalIceCliff = kind === "cliff_country" || kind === "lake_terraces";
+            if(settings.RegionalIceCliff)
                 settings.RegionalIceCliffShape = ["flat", "rising", "falling", "ridge", "valley"][Math.floor(unit(19619) * 5)];
             settings.RegionalIceTerrain = kind === "coastal_shelf" ? "inlets" :
                 kind === "forest_bank" ? "river_loop" : "lakes";
@@ -102,6 +120,7 @@ MapGen.VisualCompositions = {
                 kind === "open_woods" ? 0.32 + unit(19611) * 0.12 :
                 kind === "broken_woods" ? 0.24 + unit(19611) * 0.14 :
                 kind === "forest_bank" ? 0.18 + unit(19611) * 0.14 :
+                kind === "lake_terraces" ? 0.24 + unit(19611) * 0.12 :
                 kind === "cliff_country" ? 0.08 + unit(19611) * 0.10 :
                 kind === "branching_woods" ? 0.08 + unit(19611) * 0.14 :
                 kind === "forest_heartland" ? 0.03 + unit(19611) * 0.09 :

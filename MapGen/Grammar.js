@@ -1111,8 +1111,12 @@ MapGen.Grammar = {
             };
         }
         if(area >= 3200) {
+            var districtSettlements = isIce && !isConstrainedIceRoute &&
+                profile.IceDistrictSettlements && Math.min(pContext.Width, pContext.Height) >= 44 &&
+                area >= 3700 && profile.GrammarStructureTargetMax === undefined;
             return {
-                structureFloor: 3,
+                structureFloor: districtSettlements ?
+                    4 + (MapGen.Random.HashTile(pContext.Seed, 0, 0, 19123) % 2) : 3,
                 structureCeiling: 5,
                 compoundFloor: 3,
                 clearingSpacing: 14,
@@ -1122,9 +1126,12 @@ MapGen.Grammar = {
             };
         }
 
+        var compactIce = isIce && profile.CompactIceCampaign && !isConstrainedIceRoute;
+        var compactOutposts = compactIce && profile.IceDistrictSettlements &&
+            profile.GrammarStructureTargetMax === undefined;
         return {
-            structureFloor: 2,
-            structureCeiling: 3,
+            structureFloor: compactOutposts ? 4 : compactIce ? 3 : 2,
+            structureCeiling: compactOutposts ? 4 : 3,
             compoundFloor: 2,
             clearingSpacing: 10,
             routeSiteSpacing: 10,

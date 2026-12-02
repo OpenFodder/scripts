@@ -137,6 +137,9 @@ MapGen.Integration = MapGen.Integration || {};
         grammarContext.SurfaceDetail = Scenario.Random.LiveTime(grammarContext, "SurfaceDetail", function() {
             return MapGen.Terrain.SurfaceDetail.Commit(grammarContext);
         });
+        grammarContext.BrushThickets = Scenario.Random.LiveTime(grammarContext, "BrushThickets", function() {
+            return MapGen.Terrain.Smoothing.Jungle.CommitBrushThickets(grammarContext);
+        });
 
         grammarContext.AttemptStage = "live_validation";
         if(grammarContext.FastTileIteration) {

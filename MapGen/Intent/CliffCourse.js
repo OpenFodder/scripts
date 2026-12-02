@@ -3,14 +3,17 @@ MapGen.Intent = MapGen.Intent || {};
 
 // Shared atlas-safe height phrases for corner and regional ice cliffs.
 MapGen.Intent.CliffCourse = {
-    Regional: function(c, top, cross) {
-        var shape = c.Profile.RegionalIceCliffShape;
+    Regional: function(c, top, cross, compact, tier) {
+        var shape = tier ? tier.shape : c.Profile.RegionalIceCliffShape;
         if(["rising", "falling", "ridge", "valley"].indexOf(shape) < 0) return null;
         var W = c.Width, H = c.Height, leftEnd = cross - 3, rightStart = cross + 5;
-        var amplitude = Math.min(Math.floor((H - 48) / 2),
+        var amplitude = Math.min(tier ? tier.amplitude :
+            compact ? Math.floor((H - 38) / 2) : Math.floor((H - 48) / 2),
             Math.floor(Math.min(W, H) * 0.20), leftEnd, W - rightStart - 1);
         if(amplitude < 2) return null;
-        top = Math.max(22 + amplitude, Math.min(H - 26 - amplitude, top));
+        var northClearance = tier ? 13 : compact ? 15 : 22;
+        var southClearance = tier ? 17 : compact ? 19 : 26;
+        top = Math.max(northClearance + amplitude, Math.min(H - southClearance - amplitude, top));
         var left = top + (shape === "falling" || shape === "valley" ? -amplitude : amplitude);
         var right = top + (shape === "rising" || shape === "valley" ? -amplitude : amplitude);
         var hash = MapGen.Random.HashTile;

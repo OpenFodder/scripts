@@ -17,9 +17,13 @@ MapGen.Layout.Settlements = {
             var info = MapGen.Integration.StructureInfo(specs[s], c);
             if(info) extent = Math.max(extent, info.width, info.height);
         }
-        var spacing = mission.minSpacing;
-        var step = Math.ceil(Math.max(spacing + extent + 2, mission.preferredSpacing || 0));
-        if(mission.kind === "compound") step = Math.max(step, Math.ceil(mission.minSpanTiles + 2));
+        var spacing = mission.campSpacing || mission.minSpacing;
+        var step = spacing + extent + 2;
+        if(!mission.campSpacing) {
+            step = Math.max(step, mission.preferredSpacing || 0);
+            if(mission.kind === "compound") step = Math.max(step, mission.minSpanTiles + 2);
+        }
+        step = Math.ceil(step);
         var plan = {version:1, camps:[], lots:[]};
         for(var i = 0; i < count; ++i) {
             var hash = MapGen.Random.HashTile(c.Seed, i, 0, 20101);
@@ -113,6 +117,13 @@ MapGen.Layout.Settlements = {
         if(!lot.alternatives) return lot;
         var selected=this.Nearest(lot,point);
         return {id:lot.id,camp:lot.camp,index:lot.index,x:selected.x,y:selected.y,rotation:selected.rotation};
+    },
+
+    SameCamp: function(c, a, b) {
+        var plan = c.SettlementPlan;
+        return !!(plan && a && b && a.id !== b.id && a.camp === b.camp &&
+            plan.lots[a.id] && plan.lots[a.id].camp === a.camp &&
+            plan.lots[b.id] && plan.lots[b.id].camp === b.camp);
     },
 
     Score: function(lot, point) {

@@ -354,6 +354,7 @@ MapGen.Integration = MapGen.Integration || {};
                     variation:pContext.Profile.WaterVariation
                 },
                 surfaceDetail: pContext.SurfaceDetail || null,
+                brushThickets: pContext.BrushThickets || 0,
                 groundScenes: pContext.GroundScenes || null,
                 missionLayout: pContext.MissionLayout || null,
                 settlementPlan: pContext.SettlementPlan || null,
@@ -403,6 +404,17 @@ MapGen.Integration = MapGen.Integration || {};
                 continent: pContext.Continent || null,
                 campaignFlowPlan: pContext.CampaignFlowPlan || null,
                 encounterPlan: pContext.EncounterPlan || null,
+                routeRooms: pContext.RouteRooms || [],
+                townPlan: pContext.TownPlan || null,
+                atlasLandmark: pContext.AtlasLandmark || null,
+                riverChannelStates: pContext.RiverChannelStates || null,
+                bridgePlan: pContext.BridgeBuildDebug ? {
+                    minWidth: pContext.BridgeBuildDebug.minWidth,
+                    crossings: pContext.BridgeBuildDebug.crossings,
+                    attempted: pContext.BridgeBuildDebug.attempted,
+                    placed: pContext.BridgeBuildDebug.placed,
+                    rejects: pContext.BridgeRejectStats
+                } : null,
                 encounterRegionPlan: pContext.EncounterRegionPlan || null,
                 objectiveSupport: pContext.ObjectiveSupport || null,
                 grammarPlan: pContext.GrammarPlan || null,

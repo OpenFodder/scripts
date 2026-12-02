@@ -5,6 +5,29 @@ cover and the first render. Materialization stamps those planned buildings
 directly. Seed layouts change with this planner; a fixed seed and fixed inputs
 remain deterministic on both supported JavaScript runtimes.
 
+The campaign terrain picker offers these profiles when the corresponding
+game data is installed. They can also be selected with `--random-profile`
+or passed to `RegenerateRandomMap.ps1 -Profile`.
+Random map generation uses retail campaign data. Demo missions are available
+through campaign selection.
+
+| Tileset | Profile | Mission and terrain |
+| --- | --- | --- |
+| Desert | `desert_patrol` | Demolition objectives among sand and rock cover |
+| Moors | `moors_wetlands` | Patrols around ponds, forest cover and dry approaches |
+| Interior | `interior_compound` | Demolition objectives on alien floors with solid cover |
+
+With Cannon Fodder 2 data, use `cf2_jungle`, `cf2_desert`, `cf2_ice`,
+`cf2_moors`, or `cf2_interior`. The CF2 profile selects the matching
+engine and terrain atlas. CF2's jungle, ice, and moors use different collision
+tables from the CF1 tilesets with the same file prefixes.
+
+These profiles use the shared mission planner and classify each tile with
+the tileset's own palette. They also share the route-pressure and tactical-cover
+passes. Interior, CF2 Ice, and CF2 Moors reserve rooms along the main route and
+leave openings where the route crosses their walls. The renderer uses each
+atlas's own floor, cover, and shoreline tiles.
+
 `grammar_beach` selects only sandy east/south coasts. The former inland sub1
 bridge channel is available as `grammar_river_crossing`, separate from the
 existing sub0 `grammar_jungle_river_crossing` composition. The explicit Beach

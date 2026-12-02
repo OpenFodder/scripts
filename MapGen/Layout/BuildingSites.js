@@ -269,7 +269,7 @@ MapGen.Layout = MapGen.Layout || {};
                         (occupiedRows[row] ? 0 : 500) +
                         (region && !regions[region.id] ? 500 : 0);
             if(lot) geographicBonus = MapGen.Layout.Settlements.Score(lot, pt) +
-                MapGen.Layout.MissionLayout.SeparationScore(mission, pt, centers);
+                (mission.campSpacing ? 0 : MapGen.Layout.MissionLayout.SeparationScore(mission, pt, centers));
             else if(mission) geographicBonus = MapGen.Layout.MissionLayout.Score(
                 mission, pt, entries.length, missionCounts, centers);
             if(search && search.missionTarget) geographicBonus =
@@ -282,6 +282,19 @@ MapGen.Layout = MapGen.Layout || {};
             if(!MapGen.Layout.Landmarks.Visible(landmark,setting) ||
                 !MapGen.Layout.Landmarks.Fits(landmark,pt)) landmark=null;
             score+=MapGen.Layout.Landmarks.Score(landmark,pt,setting);
+            if(c.Profile.Name === "desert_patrol" && entries.length === 0)
+                score += MapGen.Layout.AtlasLandmarks.DesertRoadFrontage(c, pt);
+            var compound = c.AtlasLandmark;
+            if(compound && compound.kind === "desert_compound") {
+                var yard = compound.court;
+                if(rect.minX >= yard.x && rect.maxX < yard.x + yard.width &&
+                    rect.minY >= yard.y && rect.maxY < yard.y + yard.height) {
+                    var side = entries.length % 2 ? -compound.lotSide : compound.lotSide;
+                    var lotX = yard.x + yard.width * (side > 0 ? 0.73 : 0.27);
+                    var lotY = yard.y + yard.height * (entries.length % 2 ? 0.66 : 0.26);
+                    score += 4600 - 165 * (Math.abs(pt.x - lotX) + Math.abs(pt.y - lotY));
+                }
+            }
             // Secure the required map span with the second landmark before
             // spending the remaining slots on geographic/encounter coverage.
             if(entries.length === 1) {
@@ -342,11 +355,25 @@ MapGen.Layout = MapGen.Layout || {};
         // Retry geographically distinct sites instead of adjacent origins
         // that all consume the same space needed by the remaining buildings.
         var alternatives = [], alternativeDistance = Math.max(3, Math.floor(spacing / 2));
-        var fencePreferred = lot && !search && spec.building === "barracks" && c.Profile.TerrainType === Terrain.Types.Ice;
-        // One architectural landmark per map; repeating a yard at every
-        // barracks overwhelms the small settlements with identical enclosures.
-        for(var ei = 0; ei < entries.length && fencePreferred; ++ei)
-            if(entries[ei].candidate.fenceCells) fencePreferred = false;
+        var desertYard = c.Profile.Name === "desert_patrol" &&
+            c.AtlasLandmark && c.AtlasLandmark.kind === "desert_road" &&
+            MapGen.Random.HashTile(c.Seed, 0, 0, 83171) % 4 !== 0;
+        var fencePreferred = !search && (desertYard ||
+            lot && spec.building === "barracks" && c.Profile.TerrainType === Terrain.Types.Ice);
+        var yardCount = 0;
+        var separateYards = !desertYard && lot && c.Profile.IceDistrictSettlements &&
+            c.Width * c.Height >= 3700;
+        // A wide Ice map can have a yard in each of two different camps.
+        // Leave buildings within each camp around a single enclosure.
+        for(var ei = 0; ei < entries.length && fencePreferred; ++ei) {
+            var existing = entries[ei].candidate;
+            if(!existing.fenceCells)
+                continue;
+            ++yardCount;
+            if(!separateYards || yardCount >= 2 ||
+                existing.settlementLot && existing.settlementLot.camp === lot.camp)
+                fencePreferred = false;
+        }
         var fallback = null;
         for(var s = 0; s < shortlist.length; ++s) {
             if(fallback && (s >= 48 || shortlist[s].score < fallback.score-1400)) return fallback;

@@ -2,6 +2,24 @@ var MapGen = MapGen || {};
 MapGen.Integration = MapGen.Integration || {};
 
 (function(pIntegration) {
+    var campaignProfileTerrains = {
+        desert_patrol: Terrain.Types.Desert,
+        moors_wetlands: Terrain.Types.Moors,
+        interior_compound: Terrain.Types.Interior,
+        cf2_jungle: Terrain.Types.Jungle,
+        cf2_desert: Terrain.Types.Desert,
+        cf2_ice: Terrain.Types.Ice,
+        cf2_moors: Terrain.Types.Moors,
+        cf2_interior: Terrain.Types.Interior
+    };
+
+    var cf2Profiles = {};
+    cf2Profiles[Terrain.Types.Jungle] = "cf2_jungle";
+    cf2Profiles[Terrain.Types.Desert] = "cf2_desert";
+    cf2Profiles[Terrain.Types.Ice] = "cf2_ice";
+    cf2Profiles[Terrain.Types.Moors] = "cf2_moors";
+    cf2Profiles[Terrain.Types.Interior] = "cf2_interior";
+
     pIntegration.TileToPosition = function(pPoint) {
         return new cPosition(pPoint.x * 16, pPoint.y * 16);
     };
@@ -106,8 +124,20 @@ MapGen.Integration = MapGen.Integration || {};
             return pOverrides;
         if(this.CampaignProfileOwnsMapSize(pProfileName))
             return pOverrides;
-        var dimensions = this.CampaignMapDimensions(
-            pOverrides.Width, pOverrides.Height, this.CampaignSeed());
+        var seed = this.CampaignSeed();
+        var width = pOverrides.Width, height = pOverrides.Height;
+        // The default Ice rotation includes compact campaign battlefields.
+        // A menu size selection still keeps its full requested area.
+        if(pProfileName === "grammar_ice" && !Settings.RandomMap.MapSizeExplicit &&
+            width === 72 && height === 56 && MapGen.Random.HashTile(seed, 811, 29, 50043) % 4 === 0) {
+            var composition = MapGen.VisualCompositions.Choose(pProfileName, seed);
+            if(composition !== "cliff_country" && composition !== "lake_terraces") {
+                width = 56;
+                height = 44;
+                pOverrides.CompactIceCampaign = true;
+            }
+        }
+        var dimensions = this.CampaignMapDimensions(width, height, seed);
         pOverrides.Width = dimensions.Width;
         pOverrides.Height = dimensions.Height;
         return pOverrides;
@@ -139,19 +169,17 @@ MapGen.Integration = MapGen.Integration || {};
     pIntegration.CampaignTerrainProfileName = function() {
         switch(Settings.TerrainType) {
             case Terrain.Types.Desert:
-                return "unsupported_desert_terrain";
+                return "desert_patrol";
 
             case Terrain.Types.Ice:
                 return "grammar_ice";
 
             case Terrain.Types.Moors:
-                return "unsupported_moors_terrain";
+                return "moors_wetlands";
 
             case Terrain.Types.Interior:
-                return "unsupported_interior_terrain";
+                return "interior_compound";
 
-            case Terrain.Types.AmigaFormat:
-                return "unsupported_afx_terrain";
 
             default:
                 return "";
@@ -178,12 +206,22 @@ MapGen.Integration = MapGen.Integration || {};
         return pProfiles[profileHash % pProfiles.length];
     };
 
+    pIntegration.CF2CampaignProfile = function(pTerrain) {
+        var profile = cf2Profiles[pTerrain];
+        return profile && typeof Engine !== "undefined" && Engine.mapTilesetGame &&
+            Engine.mapTilesetGame(pTerrain, 0) === 2 ? profile : "";
+    };
+
     pIntegration.CampaignProfileName = function() {
         if(!Settings.RandomMap || !Settings.RandomMap.Enabled || typeof NetworkMapProfiles === "undefined")
-            return "grammar_jungle";
+            return this.CF2CampaignProfile(Terrain.Types.Jungle) || "grammar_jungle";
 
         if(Settings.RandomMap.ProfileName)
             return Settings.RandomMap.ProfileName;
+
+        var cf2Profile = this.CF2CampaignProfile(Settings.TerrainType);
+        if(cf2Profile)
+            return cf2Profile;
 
         switch(Settings.RandomMap.Profile) {
             case NetworkMapProfiles.Jungle:
@@ -262,7 +300,8 @@ MapGen.Integration = MapGen.Integration || {};
         var profileName = String(pProfileName || "");
         return profileName.indexOf("_xl") >= 0 ||
             profileName === "grammar_jungle_forest_corridor" ||
-            profileName === "grammar_jungle_river_crossing";
+            profileName === "grammar_jungle_river_crossing" ||
+            campaignProfileTerrains.hasOwnProperty(profileName);
     };
 
     pIntegration.ApplyCampaignProfileTerrainOverrides = function(pOverrides, pProfileName) {
@@ -278,6 +317,10 @@ MapGen.Integration = MapGen.Integration || {};
         }
         else if(profileName === "grammar_jungle" || profileName.indexOf("grammar_jungle_") === 0) {
             pOverrides.TerrainType = Terrain.Types.Jungle;
+            pOverrides.TerrainTypeSub = 0;
+        }
+        else if(campaignProfileTerrains.hasOwnProperty(profileName)) {
+            pOverrides.TerrainType = campaignProfileTerrains[profileName];
             pOverrides.TerrainTypeSub = 0;
         }
     };
@@ -374,6 +417,13 @@ MapGen.Integration = MapGen.Integration || {};
         var nativePathingParityCheck = this.NativePathingParityCheckEnabled();
 
         this.ApplyCampaignProfileTerrainOverrides(overrides, profileName);
+        if((campaignProfileTerrains.hasOwnProperty(profileName) || profileName.indexOf("grammar_") === 0) &&
+            typeof Engine !== "undefined" && Engine.mapTilesetGame) {
+            var expectedGame = profileName.indexOf("cf2_") === 0 ? 2 : 1;
+            if(Engine.mapTilesetGame(overrides.TerrainType, overrides.TerrainTypeSub) !== expectedGame)
+                throw new Error("MapGen profile " + profileName + " requires Cannon Fodder " +
+                    expectedGame + " tileset data");
+        }
         if(this.CampaignProfileOwnsMapSize(profileName) && !Settings.RandomMap.MapSizeExplicit) {
             delete overrides.Width;
             delete overrides.Height;

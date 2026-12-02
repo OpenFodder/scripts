@@ -68,6 +68,8 @@ MapGen.Layout.Landforms = {
         if(form === "islands" && c.Profile.RiverChance > 0)
             fraction = random.Float(0.86, 0.91);
         if(c.Profile.CompositionVariant === "forest_labyrinth") fraction = random.Float(0.84, 0.90);
+        if(basin && c.Profile.JungleBasinWaterLimit > 0)
+            fraction = Math.max(fraction, 1 - c.Profile.JungleBasinWaterLimit);
         var landCount = Math.round(W * H * fraction);
         for(var k = 0; k < cells.length; ++k) {
             var cell = cells[k];

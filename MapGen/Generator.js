@@ -292,16 +292,21 @@ MapGen.BaseValidationRules = function(pExtra) {
 // load-bearing asymmetry (multiplayer must NOT run the grammar terrain pass)
 // stays explicit.
 MapGen.RunPipeline = function(pContext, pStages, pRules) {
+    var trackRivers = MapGen.Integration.DiagnosticsEnabled(pContext);
     for(var index = 0; index < pStages.length; ++index) {
         (function(stage) {
             MapGen.Context.Time(pContext, stage.label, function() { stage.fn(pContext, pRules); });
         })(pStages[index]);
+        if(trackRivers)
+            MapGen.Layout.Rivers.RecordChannelState(pContext, pStages[index].label);
         if(pContext.EarlyRejection) break;
     }
 
     MapGen.Context.Time(pContext, pStages.ValidateLabel || "Validate", function() {
         MapGen.ValidateAndRepair(pContext, pRules);
     });
+    if(trackRivers)
+        MapGen.Layout.Rivers.RecordChannelState(pContext, "Validated");
 
     return pContext;
 };

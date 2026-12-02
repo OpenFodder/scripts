@@ -224,17 +224,184 @@ MapGen.Terrain.TileCatalog = {
         transitions: []
     },
 
-    // Only Jungle and Ice palettes ship. Unsupported terrain profiles are
-    // rejected before generation reaches tile catalog/rendering.
-    ProfileForTerrain: function(pTerrainType) {
+    Desert: {
+        classificationRender: true,
+        originalAdjacency: "cf1_des",
+        secondaryGround: {scale: 6, threshold: 0.79, blendEdges: true, blendTones: [1, 7, 4],
+            edgeTilesOnly: true},
+        // The retail maps alternate several similar sand textures. Retain
+        // a seed-specific mix across open sand before scoring the joins.
+        groundPalettes: [[0, 0, 2, 19, 3], [0, 2, 2, 19, 3], [0, 0, 1, 3, 19]],
+        roadChance: 0,
+        supportsWater: false,
+        palette: {
+            grass: [0, 0, 1, 2, 3],
+            tree: [56, 197, 198, 217],
+            featureGround: [0, 1]
+        }
+    },
+
+    Moors: {
+        classificationRender: true,
+        originalAdjacency: "cf1_mor",
+        shoreOnMainRiver: true,
+        shoreTilesOnly: true,
+        canopyApron: true,
+        // Original woodland uses tile 77 inside canopies, but rarely joins
+        // it to itself. Favor the other observed interior joins over repeats.
+        canopyRepeatPenalty: {tile: 77, cost: 34},
+        secondaryGround: {scale: 15, threshold: 0.52, blendEdges: true},
+        roadChance: 0,
+        waterPolicy: { rivers: true, streams: false, ponds: true, coasts: false, crossings: true, maxRiverCount: 1 },
+        bridge: {horizontal: [[113, 116], [114, 117], [115, 118]]},
+        palette: {
+            grass: [0, 0, 0, 1],
+            shadedGround: [60, 61],
+            tree: [2, 3, 4, 5],
+            water: [193, 193, 194],
+            ford: [148],
+            featureGround: [0, 1]
+        }
+    },
+
+    Interior: {
+        classificationRender: true,
+        originalAdjacency: "cf1_int",
+        supportsWater: false,
+        palette: {
+            grass: [4, 4, 4, 33, 34],
+            tree: [9, 57, 58],
+            featureGround: [4]
+        }
+    },
+
+    AmigaFormat: {
+        classificationRender: true,
+        originalAdjacency: "afx_afx",
+        waterPolicy: { rivers: true, ponds: true, coasts: false, crossings: false, maxRiverCount: 1 },
+        coverStamp: [[154, 155], [174, 175], [194, 195]],
+        palette: {
+            grass: [0, 0, 0, 1],
+            // Use the compact snow bush where there is no room for a tree.
+            tree: [26],
+            water: [100, 100, 101],
+            featureGround: [0, 1]
+        }
+    },
+
+    CannonFodder2: {
+        jun_sub0: {
+            classificationRender: true,
+            originalAdjacency: "cf2_jun",
+            canopyFront: [[2, 3, 4], [22, 23, 24], [42, 43, 44]],
+            secondaryGround: {scale: 12, threshold: 0.55},
+            waterPolicy: { rivers: true, ponds: true, coasts: false, crossings: true, maxRiverCount: 1 },
+            bridge: {horizontal: [[113, 116], [114, 117], [115, 118]],
+                vertical: [[252, 253], [272, 273], [292, 293]]},
+            palette: { grass: [60, 60, 61, 61, 100, 101], tree: [13, 18, 35, 36, 57],
+                water: [193, 193, 194], featureGround: [60, 61] }
+        },
+        des_sub0: {
+            classificationRender: true,
+            originalAdjacency: "cf2_des",
+            secondaryGround: {scale: 10, threshold: 0.58},
+            coverStamp: [[45, 46], [65, 66]],
+            waterPolicy: { rivers: false, ponds: true, lakes: false, coasts: false, crossings: false },
+            palette: { grass: [0, 0, 1, 2, 3], tree: [35], water: [245],
+                featureGround: [0, 1] }
+        },
+        ice_sub0: {
+            classificationRender: true,
+            originalAdjacency: "cf2_ice",
+            coverBoundaryWall: true,
+            supportsWater: false,
+            palette: { grass: [322, 383], tree: [3, 23],
+                featureGround: [322] }
+        },
+        mor_sub0: {
+            classificationRender: true,
+            originalAdjacency: "cf2_mor",
+            waterPolicy: { rivers: false, ponds: true, coasts: false, crossings: false },
+            palette: { grass: [32, 72], tree: [5, 105],
+                water: [243, 263], featureGround: [40] }
+        },
+        int_sub0: {
+            classificationRender: true,
+            originalAdjacency: "cf2_int",
+            supportsWater: false,
+            palette: { grass: [7, 27], tree: [296, 297], featureGround: [27] }
+        }
+    },
+
+    DemoAtlases: {
+        alien_int: {
+            classificationRender: true,
+            originalAdjacency: "alien_int",
+            waterPolicy: {rivers:false, ponds:true, lakes:true, coasts:false, crossings:false,
+                maxPondCount:2, maxLakeCount:1, maxLakeRadius:9},
+            palette: {grass:[7, 27], tree:[296, 297], water:[29], featureGround:[27]}
+        },
+        action_jun: {
+            classificationRender: true,
+            originalAdjacency: "action_jun",
+            canopyFront: [[2, 3, 4], [22, 23, 24], [42, 43, 44]],
+            waterPolicy: {rivers:true, ponds:true, coasts:false, crossings:false},
+            palette: {grass:[0, 40], tree:[2, 3, 4], water:[395], featureGround:[0]}
+        },
+        plus_jun: {
+            classificationRender: true,
+            originalAdjacency: "plus_jun",
+            canopyFront: [[2, 3, 4], [22, 23, 24], [42, 43, 44]],
+            secondaryGround: {scale:14, threshold:0.56, waterRadius:3},
+            waterPolicy: {rivers:true, ponds:true, coasts:false, crossings:false, maxRiverCount:1},
+            palette: {grass:[0, 124], tree:[2, 3, 4], water:[297, 298], featureGround:[0]}
+        },
+        one_jun: {
+            classificationRender: true,
+            originalAdjacency: "one_jun",
+            canopyFront: [[2, 3, 4], [22, 23, 24], [42, 43, 44]],
+            waterPolicy: {rivers:true, ponds:true, coasts:false, crossings:true, maxRiverCount:1},
+            bridge: {horizontal:[[315, 318], [316, 299], [317, 335]]},
+            bridgeWithWaterSkirt: true,
+            palette: {grass:[0, 124], tree:[2, 3, 4], water:[381], ford:[269], featureGround:[0]}
+        },
+        one_ice: {
+            classificationRender: true,
+            originalAdjacency: "one_ice",
+            waterPolicy: {rivers:true, ponds:true, coasts:false, crossings:true, maxRiverCount:1},
+            palette: {grass:[0, 1, 20], tree:[190, 191], water:[107, 109],
+                ford:[108, 118], featureGround:[0]}
+        }
+    },
+
+    ProfileForTerrain: function(pTerrainType, pProfile) {
         if(typeof Terrain === "undefined")
             return this.Jungle;
+
+        if(pProfile && pProfile.AtlasRules && this.DemoAtlases[pProfile.AtlasRules])
+            return this.DemoAtlases[pProfile.AtlasRules];
+
+        if(pProfile && pProfile.TilesetGame === 2) {
+            var catalog = this.CannonFodder2[pProfile.TerrainVariant];
+            if(catalog)
+                return catalog;
+            throw "RendererUnsupportedIntent: Unsupported CF2 tileset: " + pProfile.TerrainVariant;
+        }
 
         if(pTerrainType === Terrain.Types.Jungle)
             return this.Jungle;
 
         if(pTerrainType === Terrain.Types.Ice)
             return this.Ice;
+
+        if(pTerrainType === Terrain.Types.Desert)
+            return this.Desert;
+        if(pTerrainType === Terrain.Types.Moors)
+            return this.Moors;
+        if(pTerrainType === Terrain.Types.Interior)
+            return this.Interior;
+        if(pTerrainType === Terrain.Types.AmigaFormat)
+            return this.AmigaFormat;
 
         // P1.3 (v3 author contract): tagged with RendererUnsupportedIntent enum
         // string per v3.4 §3.5 + AuthorReason.RendererUnsupportedIntent so future
@@ -245,34 +412,34 @@ MapGen.Terrain.TileCatalog = {
         throw "RendererUnsupportedIntent: Unsupported terrain catalog TerrainType: " + pTerrainType;
     },
 
-    PaletteForTerrain: function(pTerrainType) {
-        return this.ProfileForTerrain(pTerrainType).palette;
+    PaletteForTerrain: function(pTerrainType, pProfile) {
+        return this.ProfileForTerrain(pTerrainType, pProfile).palette;
     },
 
     StampsForTerrain: function(pTerrainType) {
         return this.ProfileForTerrain(pTerrainType).stamps;
     },
 
-    SupportsWater: function(pTerrainType) {
-        var profile = this.ProfileForTerrain(pTerrainType);
+    SupportsWater: function(pTerrainType, pProfile) {
+        var profile = this.ProfileForTerrain(pTerrainType, pProfile);
         return profile.supportsWater !== false && profile.palette && profile.palette.water && profile.palette.water.length > 0;
     },
 
-    WaterPolicyForTerrain: function(pTerrainType) {
-        var profile = this.ProfileForTerrain(pTerrainType);
+    WaterPolicyForTerrain: function(pTerrainType, pProfile) {
+        var profile = this.ProfileForTerrain(pTerrainType, pProfile);
 
         return profile.waterPolicy || {
-            rivers: this.SupportsWater(pTerrainType),
-            ponds: this.SupportsWater(pTerrainType),
+            rivers: this.SupportsWater(pTerrainType, pProfile),
+            ponds: this.SupportsWater(pTerrainType, pProfile),
             coasts: false,
             style: "generic"
         };
     },
 
-    SupportsWaterFeature: function(pTerrainType, pFeature) {
-        var policy = this.WaterPolicyForTerrain(pTerrainType);
+    SupportsWaterFeature: function(pTerrainType, pFeature, pProfile) {
+        var policy = this.WaterPolicyForTerrain(pTerrainType, pProfile);
 
-        if(!this.SupportsWater(pTerrainType))
+        if(!this.SupportsWater(pTerrainType, pProfile))
             return false;
 
         return policy[pFeature] !== false;
@@ -297,11 +464,11 @@ MapGen.Terrain.TileCatalog = {
             return this.JungleBeachTilesAllowed(pProfile);
         }
 
-        return this.SupportsWaterFeature(pProfile.TerrainType, pFeature);
+        return this.SupportsWaterFeature(pProfile.TerrainType, pFeature, pProfile);
     },
 
     MaxWaterCoverage: function(pTerrainType, pProfileLimit, pProfile) {
-        var policy = this.WaterPolicyForTerrain(pTerrainType);
+        var policy = this.WaterPolicyForTerrain(pTerrainType, pProfile);
         var profileLimit = Number(pProfileLimit);
         var policyLimit = Number(policy.maxCoverage);
         // A regional coast reserves dry mission sites before painting water.

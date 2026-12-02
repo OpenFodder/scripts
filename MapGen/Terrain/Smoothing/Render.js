@@ -2,9 +2,8 @@ var MapGen = MapGen || {};
 MapGen.Terrain = MapGen.Terrain || {};
 MapGen.Terrain.Smoothing = MapGen.Terrain.Smoothing || {};
 
-// Only Jungle and Ice are reachable: those are the only TerrainTypes any
-// shipped profile selects (Profiles.js). Unsupported TerrainTypes should fail
-// loudly instead of being silently rendered as Jungle.
+// Only Jungle and Ice use these smoothers. The tile-layer builder handles
+// the classification palettes before calling this dispatch.
 MapGen.Terrain.Smoothing.Render = function(pContext, pOptions) {
     var smoothing = MapGen.Terrain.Smoothing;
     var dispatch = {};

@@ -49,7 +49,8 @@ MapGen.Intent = MapGen.Intent || {};
         if(typeof Terrain === "undefined" || !Terrain.Types) {
             return false;
         }
-        return pContext.Profile.TerrainType === Terrain.Types.Ice;
+        return pContext.Profile.TerrainType === Terrain.Types.Ice &&
+            pContext.Profile.TilesetGame !== 2 && !pContext.Profile.AtlasRules;
     };
 
     // -----------------------------------------------------------------------

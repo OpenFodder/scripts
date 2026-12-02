@@ -15,6 +15,49 @@ MapGen.Terrain.Smoothing.Jungle = MapGen.Terrain.Smoothing.Jungle || {};
             live.beachTemplate === "joined_south_coast"));
     },
 
+    ComposedSub1BeachCorpusCount: function(joins, direction, tile, neighbour) {
+        var forward = direction === "E" || direction === "S";
+        var counts = joins[direction === "N" || direction === "S" ? "N" : "W"];
+        return counts[forward ? tile + ">" + neighbour : neighbour + ">" + tile] || 0;
+    },
+
+    ResolveComposedSub1OpenWater: function(pContext, tiles, group) {
+        if(!group.corpusJoins)
+            return 0;
+        var get = MapGen.Layers.Get, coast = pContext.Layers.coast;
+        var directions = [["N", 0, -1], ["E", 1, 0], ["S", 0, 1], ["W", -1, 0]];
+        var changed = 0;
+        for(var y = 0; y < pContext.Height; ++y) {
+            for(var x = 0; x < pContext.Width; ++x) {
+                var current = get(tiles, x, y, -1);
+                if(current !== 297 && current !== 298)
+                    continue;
+                // Both variants are full deep water. Use the alternate
+                // texture only when it fits more original sand contacts.
+                var alternate = current === 297 ? 298 : 297;
+                var score = 0;
+                for(var i = 0; i < directions.length; ++i) {
+                    var dir = directions[i], nx = x + dir[1], ny = y + dir[2];
+                    if(!get(coast, nx, ny, 0))
+                        continue;
+                    var neighbour = get(tiles, nx, ny, -1);
+                    var record = group.tiles[String(neighbour)];
+                    if(!record || record.center !== "sand")
+                        continue;
+                    if(this.ComposedSub1BeachCorpusCount(group.corpusJoins, dir[0], current, neighbour))
+                        --score;
+                    if(this.ComposedSub1BeachCorpusCount(group.corpusJoins, dir[0], alternate, neighbour))
+                        ++score;
+                }
+                if(score > 0) {
+                    tiles[x][y] = alternate;
+                    ++changed;
+                }
+            }
+        }
+        return changed;
+    },
+
     ComposedSub1BeachNeighbourClass: function(pContext, pChars, pTiles, pLookup, pX, pY, pFallbackFeature, pFallbackClass) {
         if(!MapGen.Layers.InBounds(pChars, pX, pY))
             return pFallbackClass;
@@ -260,11 +303,17 @@ MapGen.Terrain.Smoothing.Jungle = MapGen.Terrain.Smoothing.Jungle || {};
                         this.Sub1ScoreVisualEdge(rec.visualEdges[dir], neighbour.visualEdges[opposite]),
                         this.Sub1ScoreEdge(rec.edges[dir], neighbour.edges[opposite], null)
                     ];
+                    if(pGroup.corpusJoins) {
+                        var observed = this.ComposedSub1BeachCorpusCount(pGroup.corpusJoins, dir,
+                            pTileId, neighbourTile);
+                        pair.push(observed ? 24 + 8 * Math.min(observed, 5) : 0);
+                    }
                     if(pEdgeScores) pEdgeScores[pairKey] = pair;
                 }
                 score += pair[0] * shapeWeight;
                 score += pair[1];
                 score += pair[2];
+                score += pair[3] || 0;
             }
             else {
                 score += this.Sub1ScoreEdge(
@@ -824,6 +873,7 @@ MapGen.Terrain.Smoothing.Jungle = MapGen.Terrain.Smoothing.Jungle || {};
             ++changed;
         }
 
+        changed += this.ResolveComposedSub1OpenWater(pContext, pTiles, group);
         var audit = selectedAudit || this.AuditComposedSub1BeachEdges(infos, lookup, selected, pTiles);
         audit.finalContacts = this.AuditFinalComposedSub1BeachContacts(
             pContext, pTiles, lookup, infoIndexes

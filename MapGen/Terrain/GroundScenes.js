@@ -5,7 +5,7 @@ MapGen.Terrain = MapGen.Terrain || {};
 // Fit a complete, walkable patch on final dry ground; never clip its artwork.
 MapGen.Terrain.GroundScenes = {
     Enabled: function(c) {
-        return c.Profile.SceneForests && !MapGen.Context.IsMultiplayer(c) &&
+        return c.Profile.TilesetGame !== 2 && c.Profile.SceneForests && !MapGen.Context.IsMultiplayer(c) &&
             (c.Profile.TerrainType === Terrain.Types.Jungle && Number(c.Profile.TerrainTypeSub || 0) <= 1 ||
              c.Profile.TerrainType === Terrain.Types.Ice && Number(c.Profile.TerrainTypeSub || 0) === 0);
     },

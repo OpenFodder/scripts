@@ -88,6 +88,9 @@ MapGen.Terrain.BiomeStrategy = {
         if(!pContext || !pContext.Profile || typeof Terrain === "undefined")
             return this.Null;
 
+        if(pContext.Profile.TilesetGame === 2 || pContext.Profile.AtlasRules)
+            return this.Null;
+
         if(pContext.Profile.TerrainType === Terrain.Types.Ice)
             return this.Ice;
         if(pContext.Profile.TerrainType === Terrain.Types.Jungle)
