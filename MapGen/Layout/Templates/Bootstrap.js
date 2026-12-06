@@ -6,10 +6,6 @@ MapGen.Layout.Templates = MapGen.Layout.Templates || {};
 
     var registry = {};
 
-    function ensureRegistry() {
-        return registry;
-    }
-
     function pickWeighted(pRandom, pWeights) {
         var keys = [];
         var total = 0;
@@ -56,15 +52,6 @@ MapGen.Layout.Templates = MapGen.Layout.Templates || {};
         return registry[pName] || null;
     };
 
-    MapGen.Layout.Templates.Names = function() {
-        var out = [];
-        for(var key in registry)
-            if(registry.hasOwnProperty(key))
-                out.push(key);
-        out.sort();
-        return out;
-    };
-
     MapGen.Layout.Templates.PickName = function(pRandom, pWeights, pFallback) {
         var picked = pickWeighted(pRandom, pWeights);
         if(picked)
@@ -80,6 +67,4 @@ MapGen.Layout.Templates = MapGen.Layout.Templates || {};
             return registry[name];
         return registry.classic || null;
     };
-
-    MapGen.Layout.Templates.Registry = ensureRegistry;
 })();

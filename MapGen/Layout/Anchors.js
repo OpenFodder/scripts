@@ -236,12 +236,6 @@ MapGen.Layout.Anchors = {
         return 0;
     },
 
-    DistanceSq: function(pA, pB) {
-        var dx = pA.x - pB.x;
-        var dy = pA.y - pB.y;
-        return (dx * dx) + (dy * dy);
-    },
-
     ChordPoint: function(pStart, pEnd, pFraction, pPerpScale) {
         var dx = pEnd.x - pStart.x;
         var dy = pEnd.y - pStart.y;

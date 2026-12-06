@@ -380,12 +380,6 @@ MapGen.Layout.Continent = {
         return landCount;
     },
 
-    IsLand: function(pContext, pX, pY) {
-        if(pX < 0 || pY < 0 || pX >= pContext.Width || pY >= pContext.Height)
-            return false;
-        return MapGen.Layers.Get(pContext.Layers.water, pX, pY, 0) === 0;
-    },
-
     Finalise: function(pContext) {
         if(!pContext.Continent || !pContext.Layers || !pContext.Layers.water)
             return;

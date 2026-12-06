@@ -316,9 +316,5 @@ MapGen.Layout.Coast = {
             (axisRange ? " axis=" + axisRange.start + ".." + axisRange.end : ""));
 
         return beach;
-    },
-
-    // Back-compat wrappers (call sites migrate to Coast.Build in U2).
-    BuildCampaign: function(pContext) { return this.Build(pContext, { multiplayer: false }); },
-    BuildMultiplayer: function(pContext) { return this.Build(pContext, { multiplayer: true }); }
+    }
 };
